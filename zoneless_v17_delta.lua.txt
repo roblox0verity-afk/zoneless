@@ -1,0 +1,897 @@
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
+local SoundService = game:GetService("SoundService")
+local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+
+local function isPointerInput(i)
+	if not i or not i.UserInputType then return false end
+	local ok, n = pcall(function() return i.UserInputType.Name end)
+	return ok and (n == "MouseButton1" or n == "Touch")
+end
+local function isMoveInput(i)
+	if not i or not i.UserInputType then return false end
+	local ok, n = pcall(function() return i.UserInputType.Name end)
+	return ok and (n == "MouseMovement" or n == "Touch")
+end
+local function isAttackInput(i)
+	if not i or not i.UserInputType then return false end
+	local ok, n = pcall(function() return i.UserInputType.Name end)
+	return ok and (n == "MouseButton1" or n == "MouseButton2" or n == "Touch")
+end
+
+local player = Players.LocalPlayer
+if not player then return end
+
+local UI = {}
+
+UI.playerGui = player:WaitForChild("PlayerGui")
+UI.Camera = Workspace.CurrentCamera or Workspace:WaitForChild("Camera")
+Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+	if Workspace.CurrentCamera then UI.Camera = Workspace.CurrentCamera end
+end)
+
+UI.DECAL_IDS = {
+	logoBox = "rbxassetid://113481446519897",
+	podTopLeft = "rbxassetid://120131022254906",
+	podBottomRight = "rbxassetid://138302192141495",
+	mainFrame = "rbxassetid://125141205125053",
+	mainTabIcon = "rbxassetid://108702919612389",
+	targetsTabIcon = "rbxassetid://106924170268331",
+	creditsTabIcon = "rbxassetid://108683351150204",
+	goldFinisherAsset = "rbxassetid://122892602795552",
+}
+
+UI.backdropGui = Instance.new("ScreenGui")
+UI.backdropGui.Name, UI.backdropGui.ResetOnSpawn, UI.backdropGui.IgnoreGuiInset, UI.backdropGui.DisplayOrder, UI.backdropGui.Parent = "ZonelessBackdrop", false, true, 9999, UI.playerGui
+UI.backdropDim = Instance.new("Frame")
+UI.backdropDim.Size, UI.backdropDim.BackgroundColor3, UI.backdropDim.BackgroundTransparency, UI.backdropDim.BorderSizePixel, UI.backdropDim.Active, UI.backdropDim.Parent = UDim2.fromScale(1, 1), Color3.new(0, 0, 0), 0.4, 0, false, UI.backdropGui
+UI.motesHolder = Instance.new("Frame")
+UI.motesHolder.Size, UI.motesHolder.BackgroundTransparency, UI.motesHolder.ClipsDescendants, UI.motesHolder.Active, UI.motesHolder.Parent = UDim2.fromScale(1, 1), 1, true, false, UI.backdropDim
+
+UI.screenGui = Instance.new("ScreenGui")
+UI.screenGui.Name, UI.screenGui.ResetOnSpawn, UI.screenGui.IgnoreGuiInset, UI.screenGui.DisplayOrder, UI.screenGui.Parent = "Zoneless", false, true, 10000, UI.playerGui
+UI.uiRoot = Instance.new("Frame")
+UI.uiRoot.Name, UI.uiRoot.Size, UI.uiRoot.BackgroundTransparency, UI.uiRoot.Active, UI.uiRoot.Parent = "UIRoot", UDim2.fromScale(1, 1), 1, false, UI.screenGui
+local function makeFloatingPod(name, imageId, size, pos)
+	local pod = Instance.new("ImageLabel")
+	pod.Name, pod.Size, pod.Position, pod.BackgroundTransparency, pod.BorderSizePixel = name, size, pos, 1, 0
+	pod.Image, pod.ImageTransparency, pod.ScaleType, pod.Active, pod.ZIndex, pod.Parent = imageId or "", 0, Enum.ScaleType.Fit, false, 1, UI.uiRoot
+	return pod
+end
+UI.podTopLeft = makeFloatingPod("podTopLeft", UI.DECAL_IDS.podTopLeft, UDim2.fromOffset(285, 205), UDim2.new(0.5, -565, 0.5, -275))
+UI.podBottomRight = makeFloatingPod("podBottomRight", UI.DECAL_IDS.podBottomRight, UDim2.fromOffset(295, 210), UDim2.new(0.5, 265, 0.5, 78))
+
+UI.main = Instance.new("Frame")
+UI.main.Name, UI.main.Size, UI.main.Position, UI.main.BackgroundColor3, UI.main.BackgroundTransparency = "Main", UDim2.new(0, 440, 0, 344), UDim2.new(0.5, -220, 0.5, -172), Color3.fromRGB(10, 6, 14), 0.16
+UI.main.BorderSizePixel, UI.main.Active, UI.main.ClipsDescendants, UI.main.ZIndex, UI.main.Parent = 0, true, false, 3, UI.uiRoot
+Instance.new("UICorner", UI.main).CornerRadius = UDim.new(0, 13)
+
+UI.innerClip = Instance.new("Frame")
+UI.innerClip.Size, UI.innerClip.BackgroundTransparency, UI.innerClip.ClipsDescendants, UI.innerClip.Active, UI.innerClip.ZIndex, UI.innerClip.Parent = UDim2.fromScale(1, 1), 1, true, false, 5, UI.main
+UI.frameDecal = Instance.new("ImageLabel")
+UI.frameDecal.Name, UI.frameDecal.Size, UI.frameDecal.Position, UI.frameDecal.AnchorPoint, UI.frameDecal.Rotation = "NeonFrameDecal", UDim2.fromScale(2, 2), UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5), 90
+UI.frameDecal.BackgroundTransparency, UI.frameDecal.Image, UI.frameDecal.ScaleType, UI.frameDecal.Active, UI.frameDecal.ZIndex, UI.frameDecal.Parent = 1, UI.DECAL_IDS.mainFrame, Enum.ScaleType.Stretch, false, 12, UI.main
+UI.mainStroke = Instance.new("UIStroke")
+UI.mainStroke.Color, UI.mainStroke.Thickness, UI.mainStroke.Transparency, UI.mainStroke.Parent = Color3.fromRGB(210, 65, 255), 2.5, 0.15, UI.main
+
+UI.topBar = Instance.new("Frame")
+UI.topBar.Size, UI.topBar.BackgroundTransparency, UI.topBar.Active, UI.topBar.ZIndex, UI.topBar.Parent = UDim2.new(1, 0, 0, 30), 1, true, 7, UI.innerClip
+UI.minBtn = Instance.new("TextButton")
+UI.minBtn.Size, UI.minBtn.Position, UI.minBtn.BackgroundTransparency, UI.minBtn.Text, UI.minBtn.TextColor3, UI.minBtn.Font, UI.minBtn.TextSize, UI.minBtn.ZIndex, UI.minBtn.Parent = UDim2.new(0, 28, 0, 24), UDim2.new(1, -56, 0, 3), 1, "-", Color3.new(1, 1, 1), Enum.Font.GothamBold, 18, 8, UI.topBar
+UI.closeBtn = Instance.new("TextButton")
+UI.closeBtn.Size, UI.closeBtn.Position, UI.closeBtn.BackgroundTransparency, UI.closeBtn.Text, UI.closeBtn.TextColor3, UI.closeBtn.Font, UI.closeBtn.TextSize, UI.closeBtn.ZIndex, UI.closeBtn.Parent = UDim2.new(0, 28, 0, 24), UDim2.new(1, -28, 0, 3), 1, "X", Color3.new(1, 1, 1), Enum.Font.GothamBold, 14, 8, UI.topBar
+
+do
+	local dragging, dragStart, startPos
+	UI.topBar.InputBegan:Connect(function(i)
+		if isPointerInput(i) then dragging, dragStart, startPos = true, i.Position, UI.main.Position end
+	end)
+	UserInputService.InputChanged:Connect(function(i)
+		if dragging and isMoveInput(i) then
+			local d = i.Position - dragStart
+			UI.main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(i)
+		if isPointerInput(i) then dragging = false end
+	end)
+end
+
+UI.sideTabs = Instance.new("ScrollingFrame")
+UI.sideTabs.Size, UI.sideTabs.Position, UI.sideTabs.BackgroundTransparency, UI.sideTabs.BorderSizePixel = UDim2.new(0, 64, 1, -38), UDim2.new(0, 6, 0, 32), 1, 0
+UI.sideTabs.ScrollBarThickness, UI.sideTabs.CanvasSize, UI.sideTabs.AutomaticCanvasSize, UI.sideTabs.ZIndex, UI.sideTabs.Parent = 2, UDim2.new(0, 0, 0, 0), Enum.AutomaticSize.Y, 6, UI.innerClip
+UI.tabLayout = Instance.new("UIListLayout")
+UI.tabLayout.Padding, UI.tabLayout.SortOrder, UI.tabLayout.HorizontalAlignment, UI.tabLayout.Parent = UDim.new(0, 9), Enum.SortOrder.LayoutOrder, Enum.HorizontalAlignment.Center, UI.sideTabs
+
+UI.contentArea = Instance.new("Frame")
+UI.contentArea.Size, UI.contentArea.Position, UI.contentArea.BackgroundTransparency, UI.contentArea.ZIndex, UI.contentArea.Parent = UDim2.new(1, -82, 1, -42), UDim2.new(0, 74, 0, 34), 1, 6, UI.innerClip
+
+UI.tabs = {
+	{ name = "Main",    order = 1, icon = UI.DECAL_IDS.mainTabIcon },
+	{ name = "Feature", order = 2, icon = "rbxassetid://86844667430097" },
+	{ name = "Visual",  order = 3, icon = "rbxassetid://93295911656181" },
+	{ name = "Targets", order = 4, icon = UI.DECAL_IDS.targetsTabIcon },
+	{ name = "Credits", order = 5, icon = UI.DECAL_IDS.creditsTabIcon },
+}
+UI.tabButtons, UI.tabIcons, UI.tabFrames, UI.activeTab = {}, {}, {}, nil
+for _, t in ipairs(UI.tabs) do
+	local btn = Instance.new("ImageButton")
+	btn.Name, btn.Size, btn.BackgroundColor3, btn.BackgroundTransparency, btn.BorderSizePixel, btn.LayoutOrder, btn.ZIndex, btn.Parent = t.name .. "Tab", UDim2.new(0, 42, 0, 42), Color3.fromRGB(28, 14, 42), 1, 0, t.order, 7, UI.sideTabs
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 9)
+	local icon = Instance.new("ImageLabel")
+	icon.Size, icon.Position, icon.BackgroundTransparency, icon.Image, icon.ZIndex, icon.Parent = UDim2.new(0, 28, 0, 28), UDim2.new(0.5, -14, 0.5, -14), 1, t.icon, 8, btn
+	UI.tabButtons[t.name], UI.tabIcons[t.name] = btn, icon
+	local page = Instance.new("Frame")
+	page.Name, page.Size, page.BackgroundTransparency, page.Visible, page.ZIndex, page.Parent = t.name .. "Page", UDim2.fromScale(1, 1), 1, false, 7, UI.contentArea
+	UI.tabFrames[t.name] = page
+end
+
+UI.espGui = Instance.new("ScreenGui")
+UI.espGui.Name, UI.espGui.ResetOnSpawn, UI.espGui.IgnoreGuiInset, UI.espGui.DisplayOrder, UI.espGui.Parent = "ZonelessESP", false, true, 5, UI.playerGui
+UI.espCanvas = Instance.new("Frame")
+UI.espCanvas.Size, UI.espCanvas.BackgroundTransparency, UI.espCanvas.Parent = UDim2.fromScale(1, 1), 1, UI.espGui
+UI.centerRing = Instance.new("Frame")
+UI.centerRing.AnchorPoint, UI.centerRing.Position, UI.centerRing.Size, UI.centerRing.BackgroundTransparency, UI.centerRing.Visible, UI.centerRing.Parent = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(280, 280), 1, false, UI.espCanvas
+Instance.new("UICorner", UI.centerRing).CornerRadius = UDim.new(1, 0)
+UI.ringStroke = Instance.new("UIStroke")
+UI.ringStroke.Thickness, UI.ringStroke.Color, UI.ringStroke.Transparency, UI.ringStroke.Parent = 1.5, Color3.fromRGB(205, 115, 255), 0.25, UI.centerRing
+
+UI.hitMarkerFrame = Instance.new("Frame")
+UI.hitMarkerFrame.AnchorPoint, UI.hitMarkerFrame.Position, UI.hitMarkerFrame.Size, UI.hitMarkerFrame.BackgroundTransparency, UI.hitMarkerFrame.Visible, UI.hitMarkerFrame.ZIndex, UI.hitMarkerFrame.Parent = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(26, 26), 1, false, 10, UI.espGui
+UI.hitTicks = {}
+for _, rot in ipairs({ 45, -45, 135, -135 }) do
+	local tick = Instance.new("Frame")
+	tick.AnchorPoint, tick.Position, tick.Size, tick.Rotation, tick.BackgroundColor3, tick.BorderSizePixel, tick.Parent = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(10, 2), rot, Color3.new(1, 1, 1), 0, UI.hitMarkerFrame
+	table.insert(UI.hitTicks, tick)
+end
+
+UI.hitSound = Instance.new("Sound")
+UI.hitSound.Name, UI.hitSound.SoundId, UI.hitSound.Volume, UI.hitSound.Parent = "ZonelessHitSound", "rbxassetid://95179363748013", 7, SoundService
+UI.targetHighlight = Instance.new("Highlight")
+UI.targetHighlight.Name, UI.targetHighlight.FillColor, UI.targetHighlight.OutlineColor, UI.targetHighlight.FillTransparency, UI.targetHighlight.OutlineTransparency, UI.targetHighlight.Enabled, UI.targetHighlight.Parent = "ZonelessTargetHL", Color3.fromRGB(185, 65, 255), Color3.fromRGB(235, 175, 255), 0.45, 0.05, false, UI.screenGui
+UI.freezeFolder = Workspace:FindFirstChild("Zoneless3DFreeze") or Instance.new("Folder"); UI.freezeFolder.Name, UI.freezeFolder.Parent = "Zoneless3DFreeze", Workspace
+UI.hitboxFolder = Workspace:FindFirstChild("ZonelessHitboxV12") or Instance.new("Folder"); UI.hitboxFolder.Name, UI.hitboxFolder.Parent = "ZonelessHitboxV12", Workspace
+
+UI.MOTE_COUNT, UI.moteRng, UI.motes = 67, Random.new(20260402), {}
+for i = 1, UI.MOTE_COUNT do
+	local size, baseAlpha = UI.moteRng:NextInteger(2, 4), UI.moteRng:NextNumber(0.45, 0.85)
+	local m = Instance.new("Frame")
+	m.Name, m.Size, m.Position, m.BackgroundColor3, m.BackgroundTransparency, m.BorderSizePixel, m.Active, m.ZIndex, m.Parent = "Mote_" .. i, UDim2.fromOffset(size, size), UDim2.fromScale(UI.moteRng:NextNumber(0, 1), UI.moteRng:NextNumber(0, 1)), Color3.fromRGB(228, 224, 240), baseAlpha, 0, false, 1, UI.motesHolder
+	Instance.new("UICorner", m).CornerRadius = UDim.new(1, 0)
+	table.insert(UI.motes, { frame = m, x = m.Position.X.Scale, y = m.Position.Y.Scale, vx = UI.moteRng:NextNumber(-0.008, 0.008), vy = -UI.moteRng:NextNumber(0.012, 0.032), phase = UI.moteRng:NextNumber(0, math.pi * 2), baseAlpha = baseAlpha })
+end
+
+UI.state = {
+	aimlock = false, wallCheck = false, autoShoot = false, unaimBelow = true, autoUnaimSelf = true,
+	aim360 = false, teamCheck = false, hitboxEnabled = false, gunSwap = false, stickyAim = false,
+	showRing = false, targetHighlight = false, targetTracer = false, tracerTags = false,
+	targetSkeleton = false, freezeGlow = true, explosion3D = true, lightning3D = true,
+	hitMarker = false, randomPart = false,
+	aimSpeed = 100, hitboxSize = 6, autoShootDist = 240, swapInterval = 0.28, fovSize = 140, maxDistance = 0,
+	shuffleInterval = 0.5, shuffleCount = 2, predict = 0.12, hitVolume = 7,
+	autoShootDelay = 0.12, shootAfterAcquire = 0.08,
+	lastRandom = 0, lastShoot = 0, lastSwap = 0, swapSlotIndex = 1, hitUntil = 0, acquiredAt = 0,
+	hpAutoPaused = false, aimBeforeHpPause = false, shootBeforeHpPause = false, swapBeforeHpPause = false,
+}
+
+UI.selectedPart, UI.currentAimUserId = "HumanoidRootPart", nil
+UI.isMinimized, UI.isTransitioning = false, false
+UI.rng = Random.new()
+UI.HIT_MARKER_DURATION, UI.HIT_ATTRIBUTION_WINDOW, UI.SHOT_WINDOW = 0.22, 0.45, 0.45
+UI.AIM_CONE_PIXELS, UI.MAX_RAY_HIT_DIST = 170, 260
+UI.targetList, UI.targetCount, UI.espPool = {}, 0, {}
+UI.active3DFreezes, UI.active3DExplosions, UI.activeLightnings, UI.activeGoldBeams, UI.activeShockwaves = {}, {}, {}, {}, {}
+UI.localAttackByUser, UI.lastHitStampByUser = {}, {}
+UI.shotSession = { activeUntil = 0, tool = nil, lockedUserId = nil, aimDir = Vector3.zero, aimOrigin = Vector3.zero }
+
+local function HasTargetList()
+	for _ in pairs(UI.targetList) do
+		return true
+	end
+	return false
+end
+
+local function IsAllowedTargetPlayer(plr)
+	if not plr or plr == player then return false end
+	if HasTargetList() then
+		return UI.targetList[plr.UserId] ~= nil
+	end
+	return true
+end
+
+local function GetEquippedTool()
+	local char = player.Character
+	if not char then return nil end
+	for _, child in ipairs(char:GetChildren()) do if child:IsA("Tool") then return child end end
+	return nil
+end
+
+local function IsCharacterNearMyAim(char)
+	if not char or not UI.Camera then return false end
+	local root = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head")
+	if not root then return false end
+	local toTarget = root.Position - UI.Camera.CFrame.Position
+	if toTarget.Magnitude > UI.MAX_RAY_HIT_DIST or UI.Camera.CFrame.LookVector:Dot(toTarget.Unit) < 0.55 then return false end
+	local sp, onScreen = UI.Camera:WorldToViewportPoint(root.Position)
+	if not onScreen or sp.Z <= 0 then return false end
+	local center = Vector2.new(UI.Camera.ViewportSize.X * 0.5, UI.Camera.ViewportSize.Y * 0.5)
+	return (Vector2.new(sp.X, sp.Y) - center).Magnitude <= UI.AIM_CONE_PIXELS
+end
+
+local function RecordLocalAttack(targetUserId)
+	local tool = GetEquippedTool(); if not tool then return end
+	local now = os.clock()
+	UI.shotSession.activeUntil, UI.shotSession.tool = now + UI.SHOT_WINDOW, tool
+	UI.shotSession.aimOrigin, UI.shotSession.aimDir = UI.Camera.CFrame.Position, UI.Camera.CFrame.LookVector
+	UI.shotSession.lockedUserId = targetUserId or UI.currentAimUserId
+	if UI.shotSession.lockedUserId and UI.shotSession.lockedUserId ~= player.UserId then
+		UI.localAttackByUser[UI.shotSession.lockedUserId] = now + UI.HIT_ATTRIBUTION_WINDOW
+	end
+end
+
+local function ConsumeLocalAttribution(targetUserId, char)
+	if not targetUserId or targetUserId == player.UserId or not GetEquippedTool() then return false end
+	local now = os.clock(); if now > UI.shotSession.activeUntil then return false end
+	local exp = UI.localAttackByUser[targetUserId]
+	if exp and now <= exp then UI.localAttackByUser[targetUserId] = nil; return true end
+	if UI.state.aimlock and UI.currentAimUserId and UI.currentAimUserId ~= targetUserId then return false end
+	if IsCharacterNearMyAim(char) then UI.shotSession.activeUntil = now + 0.08; return true end
+	return false
+end
+
+UI.BONES_R15 = { { "Head", "UpperTorso" }, { "UpperTorso", "LowerTorso" }, { "UpperTorso", "LeftUpperArm" }, { "LeftUpperArm", "LeftLowerArm" }, { "LeftLowerArm", "LeftHand" }, { "UpperTorso", "RightUpperArm" }, { "RightUpperArm", "RightLowerArm" }, { "RightLowerArm", "RightHand" }, { "LowerTorso", "LeftUpperLeg" }, { "LeftUpperLeg", "LeftLowerLeg" }, { "LeftLowerLeg", "LeftFoot" }, { "LowerTorso", "RightUpperLeg" }, { "RightUpperLeg", "RightLowerLeg" }, { "RightLowerLeg", "RightFoot" } }
+UI.BONES_R6 = { { "Head", "Torso" }, { "Torso", "Left Arm" }, { "Torso", "Right Arm" }, { "Torso", "Left Leg" }, { "Torso", "Right Leg" } }
+UI.BONE_COUNT = math.max(#UI.BONES_R15, #UI.BONES_R6)
+UI.LIGHTNING_DURATION, UI.FREEZE_HOLD_DURATION, UI.FREEZE_FADE_DURATION, UI.EXPLOSION_DURATION = 0.85, 10.0, 1.25, 0.82
+UI.GOLD_BEAM_DURATION, UI.GOLD_BEAM_FADE_TIME = 3.2, 0.75
+
+local function makeLine() local f = Instance.new("Frame"); f.AnchorPoint, f.BorderSizePixel, f.BackgroundColor3, f.Visible, f.Parent = Vector2.new(0.5, 0.5), 0, Color3.new(1, 1, 1), false, UI.espCanvas; return f end
+local function drawLine(f, a, b) local d = b - a; if d.Magnitude < 1 then f.Visible = false; return end; f.Size, f.Position, f.Rotation, f.Visible = UDim2.fromOffset(d.Magnitude, 2), UDim2.fromOffset((a.X + b.X) * 0.5, (a.Y + b.Y) * 0.5), math.deg(math.atan2(d.Y, d.X)), true end
+local function ensureEsp(uid) if UI.espPool[uid] then return UI.espPool[uid] end; local bones = {}; for i = 1, UI.BONE_COUNT do bones[i] = makeLine() end; local tag = Instance.new("TextLabel"); tag.AnchorPoint, tag.BackgroundTransparency, tag.TextColor3, tag.TextStrokeTransparency, tag.Font, tag.TextSize, tag.Visible, tag.Parent = Vector2.new(0.5, 1), 1, Color3.new(1, 1, 1), 0.25, Enum.Font.GothamBold, 11, false, UI.espCanvas; UI.espPool[uid] = { tracer = makeLine(), tag = tag, bones = bones }; return UI.espPool[uid] end
+local function removeEsp(uid) local e = UI.espPool[uid]; if not e then return end; e.tracer:Destroy(); e.tag:Destroy(); for _, b in ipairs(e.bones) do b:Destroy() end; UI.espPool[uid] = nil end
+
+local function ApplyTexturedNoGlowStyle(part, color, material, transparency) part.Color, part.Material, part.Transparency, part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery, part.CastShadow = color, material or Enum.Material.SmoothPlastic, transparency or 0, true, false, false, false, false end
+local function AddOutlineBox(part, color, transparency, lineThickness) local box = Instance.new("SelectionBox"); box.Name, box.Adornee, box.Color3, box.SurfaceColor3, box.LineThickness, box.Transparency, box.SurfaceTransparency, box.Parent = "ZonelessOutline", part, color or Color3.fromRGB(185, 65, 255), color or Color3.fromRGB(185, 65, 255), lineThickness or 0.05, transparency or 0, 1, part; return box end
+local function CanShowHitFeedback(uid, char) if not uid or uid == player.UserId or not ConsumeLocalAttribution(uid, char) then return false end; local now = os.clock(); if (now - (UI.lastHitStampByUser[uid] or 0)) < 0.08 then return false end; UI.lastHitStampByUser[uid] = now; return true end
+
+local function GetGroundBlastOrigin(pos)
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances, params.FilterType = { UI.freezeFolder, UI.hitboxFolder }, Enum.RaycastFilterType.Exclude
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr.Character then table.insert(params.FilterDescendantsInstances, plr.Character) end
+	end
+	local hit = Workspace:Raycast(pos + Vector3.new(0, 12, 0), Vector3.new(0, -120, 0), params)
+	if hit then return hit.Position end
+	return Vector3.new(pos.X, pos.Y - 3.0, pos.Z)
+end
+
+local function SpawnSparkBurst(pos, count, minSpeed, maxSpeed, colorSeq)
+	local holder = Instance.new("Part")
+	ApplyTexturedNoGlowStyle(holder, Color3.fromRGB(215, 110, 255), Enum.Material.Neon, 1)
+	holder.Size, holder.CFrame, holder.Parent = Vector3.new(0.5, 0.5, 0.5), CFrame.new(pos), UI.freezeFolder
+	Debris:AddItem(holder, 2.2)
+
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Color = colorSeq
+	sparks.LightEmission, sparks.Rate, sparks.Drag = 1, 0, 4.5
+	sparks.RotSpeed = NumberRange.new(-360, 360)
+	sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.85), NumberSequenceKeypoint.new(0.45, 0.45), NumberSequenceKeypoint.new(1, 0) })
+	sparks.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.7, 0.25), NumberSequenceKeypoint.new(1, 1) })
+	sparks.Lifetime, sparks.Speed, sparks.SpreadAngle = NumberRange.new(0.35, 0.9), NumberRange.new(minSpeed or 16, maxSpeed or 44), Vector2.new(180, 180)
+	sparks.Parent = holder
+	pcall(function() sparks:Emit(count or 45) end)
+end
+
+local function SpawnPurpleLightning(targetPos)
+	if not UI.state.lightning3D or not targetPos then return end
+	local now, skyPos, boltParts, outlines = os.clock(), targetPos + Vector3.new(UI.rng:NextNumber(-6, 7), 125, UI.rng:NextNumber(-6, 7)), {}, {}
+	local function seg(p0, p1)
+		local diff = p1 - p0; if diff.Magnitude < 0.1 then return end
+		local cf, part = CFrame.lookAt(p0, p1) * CFrame.new(0, 0, -diff.Magnitude * 0.5), Instance.new("Part")
+		ApplyTexturedNoGlowStyle(part, Color3.fromRGB(252, 232, 255), Enum.Material.Neon, 0); part.Size, part.CFrame, part.Parent = Vector3.new(1.05, 1.05, diff.Magnitude), cf, UI.freezeFolder; Debris:AddItem(part, UI.LIGHTNING_DURATION + 0.25)
+		local shell = Instance.new("Part"); ApplyTexturedNoGlowStyle(shell, Color3.fromRGB(205, 50, 255), Enum.Material.Neon, 0.18); shell.Size, shell.CFrame, shell.Parent = Vector3.new(2.55, 2.55, diff.Magnitude), cf, UI.freezeFolder; Debris:AddItem(shell, UI.LIGHTNING_DURATION + 0.25)
+		table.insert(boltParts, { part = part, baseTrans = 0 }); table.insert(boltParts, { part = shell, baseTrans = 0.18 })
+		table.insert(outlines, { box = AddOutlineBox(part, Color3.fromRGB(225, 100, 255), 0, 0.075), baseTrans = 0 })
+	end
+	local prev = skyPos
+	for i = 1, 16 do local a = i / 16; local np = (i < 16) and (skyPos:Lerp(targetPos, a) + Vector3.new(UI.rng:NextNumber(-1, 1) * (1 - a * 0.4) * 7.2, UI.rng:NextNumber(-1.4, 1.4), UI.rng:NextNumber(-1, 1) * (1 - a * 0.4) * 7.2)) or targetPos; seg(prev, np); prev = np end
+	local flash = Instance.new("Part"); flash.Shape = Enum.PartType.Ball; ApplyTexturedNoGlowStyle(flash, Color3.fromRGB(255, 235, 255), Enum.Material.Neon, 0.05); flash.Size, flash.CFrame, flash.Parent = Vector3.new(4.2, 4.2, 4.2), CFrame.new(targetPos), UI.freezeFolder; Debris:AddItem(flash, UI.LIGHTNING_DURATION + 0.25)
+	local pl = Instance.new("PointLight"); pl.Color, pl.Brightness, pl.Range, pl.Shadows, pl.Parent = Color3.fromRGB(215, 80, 255), 11, 44, false, flash
+	SpawnSparkBurst(targetPos, 55, 20, 52, ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 240, 255)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(205, 65, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(110, 15, 210)),
+	}))
+	table.insert(UI.activeLightnings, { parts = boltParts, outlines = outlines, flash = flash, flashLight = pl, flashBox = AddOutlineBox(flash, Color3.fromRGB(210, 75, 255), 0.05, 0.065), created = now, expires = now + UI.LIGHTNING_DURATION })
+end
+
+local function SpawnGoldBeamFinisher(targetPos, char)
+	if not targetPos then return end
+	local now = os.clock()
+	local anchorPos = char and (char:FindFirstChild("HumanoidRootPart") and char.HumanoidRootPart.Position or targetPos) or targetPos
+	local groundPos = GetGroundBlastOrigin(anchorPos)
+	local beamHeight = 175
+	local midCF = CFrame.new(groundPos.X, groundPos.Y + beamHeight * 0.5, groundPos.Z)
+
+	local coreBeam = Instance.new("Part"); ApplyTexturedNoGlowStyle(coreBeam, Color3.fromRGB(245, 205, 255), Enum.Material.Neon, 1); coreBeam.Size, coreBeam.CFrame, coreBeam.Parent = Vector3.new(2.6, beamHeight, 2.6), midCF, UI.freezeFolder; Debris:AddItem(coreBeam, UI.GOLD_BEAM_DURATION + 0.35)
+	local outerBeam = Instance.new("Part"); ApplyTexturedNoGlowStyle(outerBeam, Color3.fromRGB(175, 55, 255), Enum.Material.Neon, 1); outerBeam.Size, outerBeam.CFrame, outerBeam.Parent = Vector3.new(7.8, beamHeight, 7.8), midCF, UI.freezeFolder; Debris:AddItem(outerBeam, UI.GOLD_BEAM_DURATION + 0.35)
+	local beamBox = AddOutlineBox(outerBeam, Color3.fromRGB(215, 95, 255), 1, 0.09)
+	local haloRing = Instance.new("Part"); ApplyTexturedNoGlowStyle(haloRing, Color3.fromRGB(205, 80, 255), Enum.Material.Neon, 1); haloRing.Size, haloRing.CFrame, haloRing.Parent = Vector3.new(14, 0.5, 14), CFrame.new(groundPos.X, groundPos.Y + 0.25, groundPos.Z), UI.freezeFolder; Debris:AddItem(haloRing, UI.GOLD_BEAM_DURATION + 0.35)
+	local decalPart = Instance.new("Part"); ApplyTexturedNoGlowStyle(decalPart, Color3.fromRGB(165, 50, 255), Enum.Material.SmoothPlastic, 1); decalPart.Size, decalPart.CFrame, decalPart.Parent = Vector3.new(16, 0.16, 16), CFrame.new(groundPos.X, groundPos.Y + 0.08, groundPos.Z), UI.freezeFolder; Debris:AddItem(decalPart, UI.GOLD_BEAM_DURATION + 0.35)
+	local goldDecal = Instance.new("Decal"); goldDecal.Texture, goldDecal.Face, goldDecal.Transparency, goldDecal.Parent = UI.DECAL_IDS.goldFinisherAsset, Enum.NormalId.Top, 1, decalPart
+	local light = Instance.new("PointLight"); light.Color, light.Brightness, light.Range, light.Shadows, light.Parent = Color3.fromRGB(205, 75, 255), 0, 68, false, coreBeam
+
+	SpawnSparkBurst(groundPos + Vector3.new(0, 1.5, 0), 120, 22, 64, ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 235, 175)),
+		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(205, 80, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(95, 15, 180)),
+	}))
+
+	local finisherSound = Instance.new("Sound"); finisherSound.SoundId, finisherSound.Volume, finisherSound.Parent = UI.DECAL_IDS.goldFinisherAsset, 4, coreBeam; pcall(function() finisherSound:Play() end)
+	table.insert(UI.activeGoldBeams, { coreBeam = coreBeam, outerBeam = outerBeam, beamBox = beamBox, haloRing = haloRing, decalPart = decalPart, goldDecal = goldDecal, light = light, groundPos = groundPos, beamHeight = beamHeight, created = now, expires = now + UI.GOLD_BEAM_DURATION })
+end
+
+local function Spawn3DExplosion(pos)
+	if not UI.state.explosion3D or not pos then return end
+	local now, groundPos = os.clock(), GetGroundBlastOrigin(pos)
+	local sphere = Instance.new("Part"); sphere.Shape = Enum.PartType.Ball; ApplyTexturedNoGlowStyle(sphere, Color3.fromRGB(252, 238, 255), Enum.Material.Neon, 0.08); sphere.Size, sphere.CFrame, sphere.Parent = Vector3.new(2.5, 2.5, 2.5), CFrame.new(pos), UI.freezeFolder; Debris:AddItem(sphere, UI.EXPLOSION_DURATION + 0.25)
+	local pl = Instance.new("PointLight"); pl.Color, pl.Brightness, pl.Range, pl.Shadows, pl.Parent = Color3.fromRGB(205, 65, 255), 13, 56, false, sphere
+	local gBlast = Instance.new("Part"); ApplyTexturedNoGlowStyle(gBlast, Color3.fromRGB(215, 70, 255), Enum.Material.Neon, 0.14); gBlast.Size, gBlast.CFrame, gBlast.Parent = Vector3.new(7, 0.4, 8), CFrame.new(groundPos.X, groundPos.Y + 0.2, groundPos.Z), UI.freezeFolder; Debris:AddItem(gBlast, UI.EXPLOSION_DURATION + 0.25)
+	local ring = Instance.new("Part"); ApplyTexturedNoGlowStyle(ring, Color3.fromRGB(255, 235, 255), Enum.Material.Neon, 0.12); ring.Size, ring.CFrame, ring.Parent = Vector3.new(4.8, 0.3, 4.8), CFrame.new(pos) * CFrame.Angles(math.rad(UI.rng:NextNumber(-25, 25)), math.rad(UI.rng:NextNumber(0, 180)), math.rad(UI.rng:NextNumber(-25, 25))), UI.freezeFolder; Debris:AddItem(ring, UI.EXPLOSION_DURATION + 0.25)
+	local wave = Instance.new("Part"); ApplyTexturedNoGlowStyle(wave, Color3.fromRGB(235, 140, 255), Enum.Material.Neon, 0.2); wave.Size, wave.CFrame, wave.Parent = Vector3.new(3, 0.22, 3), CFrame.new(groundPos.X, groundPos.Y + 0.12, groundPos.Z), UI.freezeFolder; Debris:AddItem(wave, 0.65)
+	SpawnSparkBurst(pos, 65, 18, 54, ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 245, 255)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(195, 65, 255)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(80, 15, 175)),
+	}))
+	table.insert(UI.activeShockwaves, { part = wave, box = AddOutlineBox(wave, Color3.fromRGB(240, 175, 255), 0.2, 0.05), created = now, expires = now + 0.55 })
+	table.insert(UI.active3DExplosions, { sphere = sphere, blastLight = pl, box = AddOutlineBox(sphere, Color3.fromRGB(210, 75, 255), 0.08, 0.065), groundBlast = gBlast, groundBox = AddOutlineBox(gBlast, Color3.fromRGB(245, 195, 255), 0.15, 0.05), ring = ring, ringBox = AddOutlineBox(ring, Color3.fromRGB(235, 195, 255), 0.15, 0.04), created = now, expires = now + UI.EXPLOSION_DURATION })
+end
+
+local function FreezeCharacterSkeleton3D(char)
+	if not char then return end
+	local pairsList = char:FindFirstChild("UpperTorso") and UI.BONES_R15 or UI.BONES_R6
+	UI.parts, outlines, now, totalLife = {}, {}, os.clock(), UI.FREEZE_HOLD_DURATION + UI.FREEZE_FADE_DURATION
+	for _, pair in ipairs(pairsList) do
+		local p0, p1 = char:FindFirstChild(pair[1]), char:FindFirstChild(pair[2])
+		if p0 and p1 and (p1.Position - p0.Position).Magnitude > 0.05 then
+			local dist, cf = (p1.Position - p0.Position).Magnitude, CFrame.lookAt(p0.Position, p1.Position) * CFrame.new(0, 0, -(p1.Position - p0.Position).Magnitude * 0.5)
+			local bone = Instance.new("Part"); ApplyTexturedNoGlowStyle(bone, Color3.new(1, 1, 1), Enum.Material.Foil, 0.05); bone.Size, bone.CFrame, bone.Parent = Vector3.new(0.45, 0.45, dist), cf, UI.freezeFolder; Debris:AddItem(bone, totalLife + 0.25)
+			local out = Instance.new("Part"); ApplyTexturedNoGlowStyle(out, Color3.fromRGB(175, 55, 255), Enum.Material.Glass, 0.35); out.Size, out.CFrame, out.Parent = Vector3.new(0.82, 0.82, dist), cf, UI.freezeFolder; Debris:AddItem(out, totalLife + 0.25)
+			table.insert(UI.parts, { part = bone, baseTrans = 0.05 }); table.insert(UI.parts, { part = out, baseTrans = 0.35 }); table.insert(outlines, { box = AddOutlineBox(bone, Color3.fromRGB(195, 75, 255), 0.05, 0.045), baseTrans = 0.05 })
+		end
+	end
+	if #UI.parts > 0 then table.insert(UI.active3DFreezes, { parts = UI.parts, outlines = outlines, created = now, holdUntil = now + UI.FREEZE_HOLD_DURATION, expires = now + totalLife }) end
+end
+
+local function TriggerHitFeedback(pos, char, uid, useGoldFinisher)
+	if not CanShowHitFeedback(uid, char) then return end
+	UI.localAttackByUser[uid], UI.hitSound.TimePosition = os.clock() + 0.2, 0
+	UI.hitSound.Volume = math.clamp(UI.state.hitVolume, 5, 11); UI.hitSound:Play()
+	if UI.state.hitMarker then UI.state.hitUntil = os.clock() + UI.HIT_MARKER_DURATION; UI.hitMarkerFrame.Size = UDim2.fromOffset(26, 26); for _, t in ipairs(UI.hitTicks) do t.BackgroundTransparency = 0 end; UI.hitMarkerFrame.Visible = true end
+	if pos then
+		if useGoldFinisher then SpawnGoldBeamFinisher(pos, char) else SpawnPurpleLightning(pos) end
+		Spawn3DExplosion(pos)
+	end
+	if UI.state.freezeGlow and char then FreezeCharacterSkeleton3D(char) end
+end
+
+UI.hookedHumanoids = setmetatable({}, { __mode = "k" })
+local function HookHumanoid(plr, hum)
+	if not hum or UI.hookedHumanoids[hum] then return end; UI.hookedHumanoids[hum] = true
+	local lastH = hum.Health
+	hum.HealthChanged:Connect(function(h)
+		if h < lastH - 0.01 then
+			local crossedBelow20 = (lastH > 20) and (h <= 20)
+			local c = hum.Parent; local r = c and (c:FindFirstChild("HumanoidRootPart") or c:FindFirstChild("Head"))
+			TriggerHitFeedback(r and r.Position, c, plr.UserId, crossedBelow20)
+		end
+		lastH = h
+	end)
+	hum.Died:Connect(function()
+		local crossedBelow20 = (lastH > 20)
+		local c = hum.Parent; local r = c and (c:FindFirstChild("HumanoidRootPart") or c:FindFirstChild("Head"))
+		TriggerHitFeedback(r and r.Position, c, plr.UserId, crossedBelow20)
+		lastH = 0
+	end)
+end
+local function HookPlayer(plr) if plr == player then return end; if plr.Character then local h = plr.Character:FindFirstChildOfClass("Humanoid"); if h then HookHumanoid(plr, h) end end; plr.CharacterAdded:Connect(function(c) local h = c:WaitForChild("Humanoid", 11); if h then HookHumanoid(plr, h) end end) end
+for _, p in ipairs(Players:GetPlayers()) do HookPlayer(p) end; Players.PlayerAdded:Connect(HookPlayer)
+
+UI.hookedTools = setmetatable({}, { __mode = "k" })
+local function BindToolFireSignals(tool)
+	if not tool or not tool:IsA("Tool") or UI.hookedTools[tool] then return end; UI.hookedTools[tool] = true
+	tool.Activated:Connect(function() RecordLocalAttack(UI.currentAimUserId) end)
+	tool.DescendantAdded:Connect(function(d) if d:IsA("RemoteEvent") and (os.clock() - UI.shotSession.activeUntil < 0.2 or UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)) then RecordLocalAttack(UI.currentAimUserId) end end)
+end
+local function HookLocalCharacter(char) if not char then return end; for _, c in ipairs(char:GetChildren()) do BindToolFireSignals(c) end; char.ChildAdded:Connect(function(c) if c:IsA("Tool") then BindToolFireSignals(c) end end) end
+if player.Character then HookLocalCharacter(player.Character) end; player.CharacterAdded:Connect(HookLocalCharacter)
+
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp then return end
+	if isAttackInput(input) and GetEquippedTool() then RecordLocalAttack(UI.currentAimUserId) end
+end)
+
+UI.hitboxEntries = {}
+local function DestroyHitboxEntry(uid)
+	local entry = UI.hitboxEntries[uid]
+	if entry then
+		if entry.visual and entry.visual.Parent then pcall(function() entry.visual:Destroy() end) end
+		if entry.box and entry.box.Parent then pcall(function() entry.box:Destroy() end) end
+		UI.hitboxEntries[uid] = nil
+	end
+end
+local function ClearHitboxes() local ids = {}; for uid in pairs(UI.hitboxEntries) do table.insert(ids, uid) end; for _, uid in ipairs(ids) do DestroyHitboxEntry(uid) end end
+local function UpdateHitboxes()
+	if not UI.state.hitboxEnabled then ClearHitboxes(); return end
+	local diam = math.clamp(UI.state.hitboxSize, 1, 100); local sizeVec = Vector3.new(diam, diam, diam); local activeIds = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if not IsAllowedTargetPlayer(plr) or (UI.state.teamCheck and plr.Team ~= nil and plr.Team == player.Team) then continue end
+		local char = plr.Character; local hum = char and char:FindFirstChildOfClass("Humanoid"); local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if hrp and hum and hum.Health > 0 then
+			activeIds[plr.UserId] = true
+			local entry = UI.hitboxEntries[plr.UserId]
+			if not entry or not entry.visual or not entry.visual.Parent then
+				local visual = Instance.new("Part"); visual.Name = "ZonelessHitbox_" .. plr.UserId
+				ApplyTexturedNoGlowStyle(visual, Color3.fromRGB(255, 255, 255), Enum.Material.Neon, 0.9); visual.Parent = UI.hitboxFolder
+				local box = AddOutlineBox(visual, Color3.fromRGB(255, 255, 255), 0.9, 0.03)
+				entry = { visual = visual, box = box }; UI.hitboxEntries[plr.UserId] = entry
+			end
+			entry.visual.Size, entry.visual.Color, entry.visual.Transparency, entry.visual.CFrame = sizeVec, Color3.fromRGB(255, 255, 255), 0.9, hrp.CFrame
+			if entry.box then entry.box.Color3, entry.box.SurfaceColor3, entry.box.Transparency = Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 255, 255), 0.9 end
+		end
+	end
+	for uid in pairs(UI.hitboxEntries) do if not activeIds[uid] then DestroyHitboxEntry(uid) end end
+end
+
+local function MakeScrollPage(parent)
+	local sf = Instance.new("ScrollingFrame"); sf.Size, sf.BackgroundTransparency, sf.BorderSizePixel, sf.ScrollBarThickness, sf.CanvasSize, sf.AutomaticCanvasSize, sf.ZIndex, sf.Parent = UDim2.fromScale(1, 1), 1, 0, 3, UDim2.new(), Enum.AutomaticSize.Y, 7, parent
+	local l = Instance.new("UIListLayout"); l.Padding, l.SortOrder, l.Parent = UDim.new(0, 9), Enum.SortOrder.LayoutOrder, sf
+	local pad = Instance.new("UIPadding"); pad.PaddingTop, pad.PaddingBottom, pad.PaddingLeft, pad.PaddingRight, pad.Parent = UDim.new(0, 4), UDim.new(0, 9), UDim.new(0, 4), UDim.new(0, 7), sf
+	return sf
+end
+local function MakeToggleRow(parent, labelText, order)
+	local row = Instance.new("Frame"); row.Size, row.BackgroundColor3, row.BackgroundTransparency, row.LayoutOrder, row.ZIndex, row.Parent = UDim2.new(1, 0, 0, 34), Color3.fromRGB(22, 12, 34), 0.25, order, 8, parent; Instance.new("UICorner", row).CornerRadius = UDim.new(0, 7)
+	local lbl = Instance.new("TextLabel"); lbl.Size, lbl.Position, lbl.BackgroundTransparency, lbl.Text, lbl.TextColor3, lbl.Font, lbl.TextSize, lbl.TextXAlignment, lbl.ZIndex, lbl.Parent = UDim2.new(1, -96, 1, 0), UDim2.new(0, 10, 0, 0), 1, labelText, Color3.new(1, 1, 1), Enum.Font.GothamMedium, 12, Enum.TextXAlignment.Left, 9, row
+	local btn = Instance.new("TextButton"); btn.Size, btn.Position, btn.BackgroundColor3, btn.BorderSizePixel, btn.Text, btn.TextColor3, btn.Font, btn.TextSize, btn.ZIndex, btn.Parent = UDim2.new(0, 74, 0, 24), UDim2.new(1, -82, 0.5, -12), Color3.fromRGB(45, 45, 45), 0, "OFF", Color3.new(1, 1, 1), Enum.Font.GothamBold, 11, 10, row; Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
+	return btn
+end
+local function MakeNumberRow(parent, labelText, defaultVal, order)
+	local row = Instance.new("Frame"); row.Size, row.BackgroundColor3, row.BackgroundTransparency, row.LayoutOrder, row.ZIndex, row.Parent = UDim2.new(1, 0, 0, 34), Color3.fromRGB(22, 12, 34), 0.25, order, 8, parent; Instance.new("UICorner", row).CornerRadius = UDim.new(0, 7)
+	local lbl = Instance.new("TextLabel"); lbl.Size, lbl.Position, lbl.BackgroundTransparency, lbl.Text, lbl.TextColor3, lbl.Font, lbl.TextSize, lbl.TextXAlignment, lbl.ZIndex, lbl.Parent = UDim2.new(1, -96, 1, 0), UDim2.new(0, 10, 0, 0), 1, labelText, Color3.new(1, 1, 1), Enum.Font.GothamMedium, 12, Enum.TextXAlignment.Left, 9, row
+	local box = Instance.new("TextBox"); box.Size, box.Position, box.BackgroundColor3, box.BorderSizePixel, box.Text, box.TextColor3, box.Font, box.TextSize, box.ClearTextOnFocus, box.ZIndex, box.Parent = UDim2.new(0, 74, 0, 24), UDim2.new(1, -82, 0.5, -12), Color3.fromRGB(36, 36, 36), 0, tostring(defaultVal), Color3.new(1, 1, 1), Enum.Font.GothamBold, 11, false, 10, row; Instance.new("UICorner", box).CornerRadius = UDim.new(0, 5)
+	return box
+end
+local function MakeToggleNumberRow(parent, labelText, defaultVal, order, keyLabel)
+	local row = Instance.new("Frame"); row.Size, row.BackgroundColor3, row.BackgroundTransparency, row.LayoutOrder, row.ZIndex, row.Parent = UDim2.new(1, 0, 0, 34), Color3.fromRGB(22, 12, 34), 0.25, order, 8, parent; Instance.new("UICorner", row).CornerRadius = UDim.new(0, 7)
+	local lbl = Instance.new("TextLabel"); lbl.Size, lbl.Position, lbl.BackgroundTransparency, lbl.Text, lbl.TextColor3, lbl.Font, lbl.TextSize, lbl.TextXAlignment, lbl.ZIndex, lbl.Parent = UDim2.new(1, keyLabel and -186 or -154, 1, 0), UDim2.new(0, 10, 0, 0), 1, labelText, Color3.new(1, 1, 1), Enum.Font.GothamMedium, 12, Enum.TextXAlignment.Left, 9, row
+	local box = Instance.new("TextBox"); box.Size, box.Position, box.BackgroundColor3, box.BorderSizePixel, box.Text, box.TextColor3, box.Font, box.TextSize, box.ClearTextOnFocus, box.ZIndex, box.Parent = UDim2.new(0, 62, 0, 24), UDim2.new(1, keyLabel and -180 or -148, 0.5, -12), Color3.fromRGB(36, 36, 36), 0, tostring(defaultVal), Color3.new(1, 1, 1), Enum.Font.GothamBold, 11, false, 10, row; Instance.new("UICorner", box).CornerRadius = UDim.new(0, 5)
+	local keyBtn
+	if keyLabel then keyBtn = Instance.new("TextButton"); keyBtn.Size, keyBtn.Position, keyBtn.BackgroundColor3, keyBtn.BorderSizePixel, keyBtn.Text, keyBtn.TextColor3, keyBtn.Font, keyBtn.TextSize, keyBtn.ZIndex, keyBtn.Parent = UDim2.new(0, 28, 0, 24), UDim2.new(1, -114, 0.5, -12), Color3.fromRGB(45, 45, 45), 0, keyLabel, Color3.new(1, 1, 1), Enum.Font.GothamBold, 10, 10, row; Instance.new("UICorner", keyBtn).CornerRadius = UDim.new(0, 5) end
+	local btn = Instance.new("TextButton"); btn.Size, btn.Position, btn.BackgroundColor3, btn.BorderSizePixel, btn.Text, btn.TextColor3, btn.Font, btn.TextSize, btn.ZIndex, btn.Parent = UDim2.new(0, 74, 0, 24), UDim2.new(1, -82, 0.5, -12), Color3.fromRGB(45, 45, 45), 0, "OFF", Color3.new(1, 1, 1), Enum.Font.GothamBold, 11, 10, row; Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
+	return btn, box, keyBtn
+end
+
+UI.mainPage = MakeScrollPage(UI.tabFrames.Main)
+UI.aimlockToggle = MakeToggleRow(UI.mainPage, "AIMLOCK", 1)
+UI.wallCheckToggle = MakeToggleRow(UI.mainPage, "WALL CHECK", 2)
+UI.autoShootToggle = MakeToggleRow(UI.mainPage, "AUTO SHOOT", 3)
+UI.autoShootDistBox = MakeNumberRow(UI.mainPage, "AUTO SHOOT DIST", 240, 4)
+UI.unaimToggle = MakeToggleRow(UI.mainPage, "UNAIM TARGET <= 13 HP", 5)
+UI.autoUnaimSelfToggle = MakeToggleRow(UI.mainPage, "AUTO UNAIM SELF <= 13 HP", 5)
+UI.aim360Toggle = MakeToggleRow(UI.mainPage, "360 AIM", 7)
+UI.teamCheckToggle = MakeToggleRow(UI.mainPage, "TEAM CHECK", 8)
+UI.maxDistBox = MakeNumberRow(UI.mainPage, "MAX DIST (0=INF)", 0, 9)
+UI.shuffleIntBox = MakeNumberRow(UI.mainPage, "SHUFFLE SEC", 0.5, 10)
+UI.aimSpeedBox = MakeNumberRow(UI.mainPage, "AIM SPEED (0-100)", 100, 11)
+UI.autoShootDelayBox = MakeNumberRow(UI.mainPage, "AUTO SHOOT DELAY (S)", 0.12, 12)
+UI.acquireDelayBox = MakeNumberRow(UI.mainPage, "SHOOT AFTER ACQUIRE (S)", 0.08, 13)
+
+UI.partCard = Instance.new("Frame"); UI.partCard.Size, UI.partCard.BackgroundColor3, UI.partCard.BackgroundTransparency, UI.partCard.LayoutOrder, UI.partCard.ZIndex, UI.partCard.Parent = UDim2.new(1, 0, 0, 128), Color3.fromRGB(22, 12, 34), 0.25, 13, 8, UI.mainPage; Instance.new("UICorner", UI.partCard).CornerRadius = UDim.new(0, 7)
+UI.partLabel = Instance.new("TextLabel"); UI.partLabel.Size, UI.partLabel.Position, UI.partLabel.BackgroundTransparency, UI.partLabel.Text, UI.partLabel.TextColor3, UI.partLabel.Font, UI.partLabel.TextSize, UI.partLabel.TextXAlignment, UI.partLabel.ZIndex, UI.partLabel.Parent = UDim2.new(1, -16, 0, 20), UDim2.new(0, 8, 0, 7), 1, "LOCK PART", Color3.new(1, 1, 1), Enum.Font.GothamBold, 11, Enum.TextXAlignment.Left, 9, UI.partCard
+UI.partGrid = Instance.new("Frame"); UI.partGrid.Size, UI.partGrid.Position, UI.partGrid.BackgroundTransparency, UI.partGrid.ZIndex, UI.partGrid.Parent = UDim2.new(1, -16, 0, 94), UDim2.new(0, 8, 0, 28), 1, 9, UI.partCard
+UI.gl = Instance.new("UIGridLayout"); UI.gl.CellSize, UI.gl.CellPadding, UI.gl.SortOrder, UI.gl.Parent = UDim2.new(0, 86, 0, 28), UDim2.new(0, 6, 0, 4), Enum.SortOrder.LayoutOrder, UI.partGrid
+UI.parts = { { label = "HEAD", instance = "Head" }, { label = "TORSO", instance = "HumanoidRootPart" }, { label = "L ARM", instance = "LeftUpperArm" }, { label = "R ARM", instance = "RightUpperArm" }, { label = "L LEG", instance = "LeftUpperLeg" }, { label = "R LEG", instance = "RightUpperLeg" } }
+UI.partButtons = {}
+for i, d in ipairs(UI.parts) do local b = Instance.new("TextButton"); b.LayoutOrder, b.BackgroundColor3, b.BorderSizePixel, b.Text, b.TextColor3, b.Font, b.TextSize, b.ZIndex, b.Parent = i, (d.instance == UI.selectedPart) and Color3.fromRGB(122, 46, 186) or Color3.fromRGB(34, 34, 34), 0, d.label, Color3.new(1, 1, 1), Enum.Font.GothamBold, 10, 10, UI.partGrid; Instance.new("UICorner", b).CornerRadius = UDim.new(0, 5); UI.partButtons[d.instance] = b end
+UI.randomBtn = Instance.new("TextButton"); UI.randomBtn.LayoutOrder, UI.randomBtn.BackgroundColor3, UI.randomBtn.BorderSizePixel, UI.randomBtn.Text, UI.randomBtn.TextColor3, UI.randomBtn.Font, UI.randomBtn.TextSize, UI.randomBtn.ZIndex, UI.randomBtn.Parent = 7, Color3.fromRGB(34, 34, 34), 0, "RANDOM", Color3.new(1, 1, 1), Enum.Font.GothamBold, 10, 10, UI.partGrid; Instance.new("UICorner", UI.randomBtn).CornerRadius = UDim.new(0, 5)
+
+UI.featurePage = MakeScrollPage(UI.tabFrames.Feature)
+UI.antiFlingToggle = MakeToggleRow(UI.featurePage, "ANTI FLING", 1)
+UI.antiVoidToggle = MakeToggleRow(UI.featurePage, "ANTI VOID", 2)
+UI.noclipToggle = MakeToggleRow(UI.featurePage, "NOCLIP", 3)
+UI.walkSpeedToggle, UI.walkSpeedBox, UI.walkSpeedKeyBtn = MakeToggleNumberRow(UI.featurePage, "WALKSPEED", 16, 4, "X")
+UI.jumpPowerToggle, UI.jumpPowerBox = MakeToggleNumberRow(UI.featurePage, "JUMPPOWER", 50, 5, nil)
+UI.infJumpToggle = MakeToggleRow(UI.featurePage, "INFINITE JUMP", 7)
+UI.hitboxToggle = MakeToggleRow(UI.featurePage, "HITBOX EXPANDER", 8)
+UI.hitboxSizeBox = MakeNumberRow(UI.featurePage, "HITBOX SIZE", 6, 9)
+UI.gunSwapToggle = MakeToggleRow(UI.featurePage, "GUN SWAP (1-2-3)", 10)
+UI.swapIntervalBox = MakeNumberRow(UI.featurePage, "SWAP DELAY (S)", 0.28, 11)
+UI.predictBox = MakeNumberRow(UI.featurePage, "PREDICTION", 0.12, 12)
+UI.stickyAimToggle = MakeToggleRow(UI.featurePage, "STICKY AIM", 13)
+
+UI.visualPage = MakeScrollPage(UI.tabFrames.Visual)
+UI.showRingToggle = MakeToggleRow(UI.visualPage, "SHOW FOV RING", 1)
+UI.fovSizeBox = MakeNumberRow(UI.visualPage, "FOV RING SIZE (PX)", 140, 2)
+UI.targetHighlightToggle = MakeToggleRow(UI.visualPage, "TARGET HIGHLIGHT", 3)
+UI.targetTracerToggle = MakeToggleRow(UI.visualPage, "TARGET TRACER", 4)
+UI.tracerTagsToggle = MakeToggleRow(UI.visualPage, "TRACER NAMES", 5)
+UI.targetSkeletonToggle = MakeToggleRow(UI.visualPage, "TARGET SKELETON", 7)
+UI.freezeGlowToggle = MakeToggleRow(UI.visualPage, "3D FREEZE GLOW", 8)
+UI.explosion3DToggle = MakeToggleRow(UI.visualPage, "3D EXPLOSION", 9)
+UI.lightning3DToggle = MakeToggleRow(UI.visualPage, "PURPLE LIGHTNING", 10)
+UI.hitMarkerToggle = MakeToggleRow(UI.visualPage, "HIT MARKER", 11)
+UI.hitVolBox = MakeNumberRow(UI.visualPage, "HIT SOUND VOL (5-10)", 7, 12)
+
+UI.targetsPage = UI.tabFrames.Targets
+UI.addCard = Instance.new("Frame"); UI.addCard.Size, UI.addCard.Position, UI.addCard.BackgroundColor3, UI.addCard.BackgroundTransparency, UI.addCard.ZIndex, UI.addCard.Parent = UDim2.new(1, 0, 0, 74), UDim2.new(0, 0, 0, 4), Color3.fromRGB(22, 12, 34), 0.25, 8, UI.targetsPage; Instance.new("UICorner", UI.addCard).CornerRadius = UDim.new(0, 7)
+UI.targetInput = Instance.new("TextBox"); UI.targetInput.Size, UI.targetInput.Position, UI.targetInput.BackgroundColor3, UI.targetInput.BorderSizePixel, UI.targetInput.PlaceholderText, UI.targetInput.PlaceholderColor3, UI.targetInput.Text, UI.targetInput.TextColor3, UI.targetInput.Font, UI.targetInput.TextSize, UI.targetInput.ClearTextOnFocus, UI.targetInput.ZIndex, UI.targetInput.Parent = UDim2.new(1, -104, 0, 30), UDim2.new(0, 8, 0, 9), Color3.fromRGB(36, 36, 36), 0, "Display or @username", Color3.fromRGB(165, 165, 165), "", Color3.new(1, 1, 1), Enum.Font.GothamMedium, 11, false, 9, UI.addCard; Instance.new("UICorner", UI.targetInput).CornerRadius = UDim.new(0, 5)
+UI.addTargetBtn = Instance.new("TextButton"); UI.addTargetBtn.Size, UI.addTargetBtn.Position, UI.addTargetBtn.BackgroundColor3, UI.addTargetBtn.BorderSizePixel, UI.addTargetBtn.Text, UI.addTargetBtn.TextColor3, UI.addTargetBtn.Font, UI.addTargetBtn.TextSize, UI.addTargetBtn.ZIndex, UI.addTargetBtn.Parent = UDim2.new(0, 84, 0, 30), UDim2.new(1, -92, 0, 9), Color3.fromRGB(122, 46, 186), 0, "ADD", Color3.new(1, 1, 1), Enum.Font.GothamBold, 11, 10, UI.addCard; Instance.new("UICorner", UI.addTargetBtn).CornerRadius = UDim.new(0, 5)
+UI.targetStatus = Instance.new("TextLabel"); UI.targetStatus.Size, UI.targetStatus.Position, UI.targetStatus.BackgroundTransparency, UI.targetStatus.Text, UI.targetStatus.TextColor3, UI.targetStatus.Font, UI.targetStatus.TextSize, UI.targetStatus.TextXAlignment, UI.targetStatus.ZIndex, UI.targetStatus.Parent = UDim2.new(1, -104, 0, 22), UDim2.new(0, 8, 0, 44), 1, "Empty — targeting everyone", Color3.fromRGB(215, 215, 215), Enum.Font.GothamMedium, 11, Enum.TextXAlignment.Left, 9, UI.addCard
+UI.clearTargetsBtn = Instance.new("TextButton"); UI.clearTargetsBtn.Size, UI.clearTargetsBtn.Position, UI.clearTargetsBtn.BackgroundColor3, UI.clearTargetsBtn.BorderSizePixel, UI.clearTargetsBtn.Text, UI.clearTargetsBtn.TextColor3, UI.clearTargetsBtn.Font, UI.clearTargetsBtn.TextSize, UI.clearTargetsBtn.ZIndex, UI.clearTargetsBtn.Parent = UDim2.new(0, 84, 0, 24), UDim2.new(1, -92, 0, 43), Color3.fromRGB(52, 52, 52), 0, "CLEAR", Color3.new(1, 1, 1), Enum.Font.GothamBold, 10, 10, UI.addCard; Instance.new("UICorner", UI.clearTargetsBtn).CornerRadius = UDim.new(0, 5)
+UI.targetScroll = Instance.new("ScrollingFrame"); UI.targetScroll.Size, UI.targetScroll.Position, UI.targetScroll.BackgroundColor3, UI.targetScroll.BackgroundTransparency, UI.targetScroll.BorderSizePixel, UI.targetScroll.ScrollBarThickness, UI.targetScroll.CanvasSize, UI.targetScroll.ZIndex, UI.targetScroll.Parent = UDim2.new(1, 0, 1, -86), UDim2.new(0, 0, 0, 84), Color3.fromRGB(18, 10, 28), 0.35, 0, 3, UDim2.new(), 8, UI.targetsPage; Instance.new("UICorner", UI.targetScroll).CornerRadius = UDim.new(0, 7)
+UI.targetListLayout = Instance.new("UIListLayout"); UI.targetListLayout.Padding, UI.targetListLayout.SortOrder, UI.targetListLayout.Parent = UDim.new(0, 7), Enum.SortOrder.LayoutOrder, UI.targetScroll
+
+UI.creditsPage = UI.tabFrames.Credits
+UI.creditsCard = Instance.new("Frame"); UI.creditsCard.Size, UI.creditsCard.Position, UI.creditsCard.BackgroundColor3, UI.creditsCard.BackgroundTransparency, UI.creditsCard.ZIndex, UI.creditsCard.Parent = UDim2.new(1, 0, 1, -8), UDim2.new(0, 0, 0, 4), Color3.fromRGB(22, 12, 34), 0.25, 8, UI.creditsPage; Instance.new("UICorner", UI.creditsCard).CornerRadius = UDim.new(0, 9)
+UI.creditsTitle = Instance.new("TextLabel"); UI.creditsTitle.Size, UI.creditsTitle.Position, UI.creditsTitle.BackgroundTransparency, UI.creditsTitle.Text, UI.creditsTitle.TextColor3, UI.creditsTitle.Font, UI.creditsTitle.TextSize, UI.creditsTitle.ZIndex, UI.creditsTitle.Parent = UDim2.new(1, -24, 0, 32), UDim2.new(0, 12, 0, 14), 1, "CREDITS", Color3.new(1, 1, 1), Enum.Font.GothamBold, 18, 9, UI.creditsCard
+UI.creditsBody = Instance.new("TextLabel"); UI.creditsBody.Size, UI.creditsBody.Position, UI.creditsBody.BackgroundTransparency, UI.creditsBody.Text, UI.creditsBody.TextColor3, UI.creditsBody.Font, UI.creditsBody.TextSize, UI.creditsBody.TextYAlignment, UI.creditsBody.ZIndex, UI.creditsBody.Parent = UDim2.new(1, -24, 1, -60), UDim2.new(0, 12, 0, 52), 1, "Triez X — Owner - scripter\n\nSuyog — Conowner Designer", Color3.new(1, 1, 1), Enum.Font.GothamBold, 15, Enum.TextYAlignment.Top, 9, UI.creditsCard
+
+local function RefreshTargetCanvas() task.defer(function() UI.targetScroll.CanvasSize = UDim2.new(0, 0, 0, math.max(UI.targetListLayout.AbsoluteContentSize.Y + 12, UI.targetScroll.AbsoluteSize.Y)) end) end
+local function UpdateTargetStatus() UI.targetStatus.Text = UI.targetCount == 0 and "Empty — targeting everyone" or ("Targeting " .. UI.targetCount .. " player(s)"); RefreshTargetCanvas() end
+local function RemoveTarget(uid) local e = UI.targetList[uid]; if not e then return end; if e.Row then e.Row:Destroy() end; UI.targetList[uid] = nil; UI.targetCount = math.max(0, UI.targetCount - 1); if UI.currentAimUserId == uid then UI.currentAimUserId = nil end; removeEsp(uid); UpdateTargetStatus() end
+local function ClearAllTargets() local ids = {}; for uid in pairs(UI.targetList) do table.insert(ids, uid) end; for _, uid in ipairs(ids) do RemoveTarget(uid) end end
+local function AddTargetPlayer(plr)
+	if not plr or UI.targetList[plr.UserId] then return end
+	local row = Instance.new("Frame"); row.Name, row.Size, row.BackgroundColor3, row.BorderSizePixel, row.ZIndex, row.Parent = "Target_" .. plr.UserId, UDim2.new(1, -4, 0, 30), Color3.fromRGB(32, 32, 32), 0, 9, UI.targetScroll; Instance.new("UICorner", row).CornerRadius = UDim.new(0, 4)
+	local lbl = Instance.new("TextLabel"); lbl.Size, lbl.Position, lbl.BackgroundTransparency, lbl.Text, lbl.TextColor3, lbl.Font, lbl.TextSize, lbl.TextTruncate, lbl.TextXAlignment, lbl.ZIndex, lbl.Parent = UDim2.new(1, -36, 1, 0), UDim2.new(0, 8, 0, 0), 1, plr.DisplayName .. " (@" .. plr.Name .. ")", Color3.new(1, 1, 1), Enum.Font.GothamMedium, 11, Enum.TextTruncate.AtEnd, Enum.TextXAlignment.Left, 10, row
+	local rm = Instance.new("TextButton"); rm.Size, rm.Position, rm.BackgroundColor3, rm.BorderSizePixel, rm.Text, rm.TextColor3, rm.Font, rm.TextSize, rm.ZIndex, rm.Parent = UDim2.new(0, 24, 0, 24), UDim2.new(1, -28, 0.5, -12), Color3.fromRGB(115, 35, 165), 0, "X", Color3.new(1, 1, 1), Enum.Font.GothamBold, 11, 11, row; Instance.new("UICorner", rm).CornerRadius = UDim.new(0, 4); rm.MouseButton1Click:Connect(function() RemoveTarget(plr.UserId) end)
+	UI.targetList[plr.UserId] = { Name = plr.Name, DisplayName = plr.DisplayName, Row = row }; UI.targetCount = UI.targetCount + 1; ensureEsp(plr.UserId); UpdateTargetStatus()
+end
+local function FindNearestMatchingPlayer(q)
+	q = string.lower((q or ""):gsub("^%s+", ""):gsub("%s+$", "")); if q == "" then return nil end
+	local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart"); local best, bestD = nil, math.huge
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player and (string.find(string.lower(plr.DisplayName), q, 1, true) or string.find(string.lower(plr.Name), q, 1, true)) then
+			local vr = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart"); local d = (myRoot and vr) and (vr.Position - myRoot.Position).Magnitude or math.huge
+			if d < bestD then bestD, best = d, plr end
+		end
+	end
+	return best
+end
+local function HandleAddTarget() local m = FindNearestMatchingPlayer(UI.targetInput.Text); if m then AddTargetPlayer(m); UI.targetInput.Text = "" else UI.targetStatus.Text = "No matching player found" end end
+if UI.addTargetBtn then UI.addTargetBtn.MouseButton1Click:Connect(HandleAddTarget) end; if UI.clearTargetsBtn then UI.clearTargetsBtn.MouseButton1Click:Connect(ClearAllTargets) end; if UI.targetInput then UI.targetInput.FocusLost:Connect(function(ep) if ep then HandleAddTarget() end end) end; Players.PlayerRemoving:Connect(function(plr) if UI.targetList[plr.UserId] then RemoveTarget(plr.UserId) end end)
+
+UI.featureState = { antiFling = false, antiVoid = false, noclip = false, walkSpeedEnabled = false, walkSpeed = 16, jumpPowerEnabled = false, jumpPower = 50, infJump = false }
+UI.savedCollisions, UI.lastSafeCFrame, UI.featureRefreshers = {}, nil, {}
+local function RestoreNoclip() for p, cc in pairs(UI.savedCollisions) do if p and p.Parent then pcall(function() p.CanCollide = cc end) end end; table.clear(UI.savedCollisions) end
+local function UpdateCharacterFeatures()
+	local char = player.Character; local hum = char and char:FindFirstChildOfClass("Humanoid"); local root = char and char:FindFirstChild("HumanoidRootPart")
+	if not char or not hum or not root then return end
+	if UI.featureState.walkSpeedEnabled then hum.WalkSpeed = UI.featureState.walkSpeed end
+	if UI.featureState.jumpPowerEnabled then hum.UseJumpPower = true; hum.JumpPower = UI.featureState.jumpPower end
+	if UI.featureState.noclip then for _, p in ipairs(char:GetDescendants()) do if p:IsA("BasePart") then if UI.savedCollisions[p] == nil then UI.savedCollisions[p] = p.CanCollide end; p.CanCollide = false end end elseif next(UI.savedCollisions) ~= nil then RestoreNoclip() end
+	if UI.featureState.antiFling then
+		for _, p in ipairs(char:GetDescendants()) do if p:IsA("BasePart") then p.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0.3, 0, 100, 100); if p.AssemblyAngularVelocity.Magnitude > 35 then p.AssemblyAngularVelocity = Vector3.zero end end end
+		if root.AssemblyLinearVelocity.Magnitude > 140 then root.AssemblyLinearVelocity = root.AssemblyLinearVelocity.Unit * 35; if UI.lastSafeCFrame then root.CFrame = UI.lastSafeCFrame end end
+		for _, plr in ipairs(Players:GetPlayers()) do if plr ~= player and plr.Character then for _, p in ipairs(plr.Character:GetDescendants()) do if p:IsA("BasePart") then p.CanCollide = false end end end end
+	end
+	if UI.featureState.antiVoid then
+		local rp = RaycastParams.new(); rp.FilterDescendantsInstances, rp.FilterType = { char, UI.freezeFolder, UI.hitboxFolder }, Enum.RaycastFilterType.Exclude
+		local hit = Workspace:Raycast(root.Position, Vector3.new(0, -14, 0), rp)
+		if hit and hum.FloorMaterial ~= Enum.Material.Air and root.Position.Y > Workspace.FallenPartsDestroyHeight + 35 then UI.lastSafeCFrame = root.CFrame + Vector3.new(0, 1.5, 0)
+		elseif root.Position.Y < Workspace.FallenPartsDestroyHeight + 25 and UI.lastSafeCFrame then root.AssemblyLinearVelocity, root.AssemblyAngularVelocity, root.CFrame = Vector3.zero, Vector3.zero, UI.lastSafeCFrame end
+	end
+end
+UserInputService.JumpRequest:Connect(function() if UI.featureState.infJump then local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid"); if h and h.Health > 0 then h:ChangeState(Enum.HumanoidStateType.Jumping) end end end)
+
+UI.toggleRefreshers = {}
+local function SetupToggle(btn, key)
+	local function refresh() btn.Text = UI.state[key] and "ON" or "OFF"; btn.BackgroundColor3 = UI.state[key] and Color3.fromRGB(130, 45, 205) or Color3.fromRGB(45, 45, 45) end
+	UI.toggleRefreshers[key] = refresh; refresh()
+	btn.MouseButton1Click:Connect(function()
+		UI.state[key] = not UI.state[key]
+		if key == "aimlock" then UI.state.hpAutoPaused = false end
+		refresh()
+		if key == "hitboxEnabled" then UpdateHitboxes() end
+	end)
+end
+local function SyncWalkSpeedKeyBtn() if UI.walkSpeedKeyBtn then UI.walkSpeedKeyBtn.BackgroundColor3 = UI.featureState.walkSpeedEnabled and Color3.fromRGB(130, 45, 205) or Color3.fromRGB(45, 45, 45) end end
+local function SetupFeatureToggle(btn, key, onToggle)
+	local function refresh() btn.Text = UI.featureState[key] and "ON" or "OFF"; btn.BackgroundColor3 = UI.featureState[key] and Color3.fromRGB(130, 45, 205) or Color3.fromRGB(45, 45, 45); if key == "walkSpeedEnabled" then SyncWalkSpeedKeyBtn() end end
+	UI.featureRefreshers[key] = refresh; refresh()
+	btn.MouseButton1Click:Connect(function() UI.featureState[key] = not UI.featureState[key]; refresh(); if onToggle then onToggle(UI.featureState[key]) end end)
+end
+SetupFeatureToggle(UI.antiFlingToggle, "antiFling"); SetupFeatureToggle(UI.antiVoidToggle, "antiVoid"); SetupFeatureToggle(UI.noclipToggle, "noclip", function(e) if not e then RestoreNoclip() end end)
+SetupFeatureToggle(UI.walkSpeedToggle, "walkSpeedEnabled"); SetupFeatureToggle(UI.jumpPowerToggle, "jumpPowerEnabled"); SetupFeatureToggle(UI.infJumpToggle, "infJump")
+local function ToggleWalkSpeedWithX() UI.featureState.walkSpeedEnabled = not UI.featureState.walkSpeedEnabled; if UI.featureRefreshers.walkSpeedEnabled then UI.featureRefreshers.walkSpeedEnabled() end; SyncWalkSpeedKeyBtn() end
+if UI.walkSpeedKeyBtn then UI.walkSpeedKeyBtn.MouseButton1Click:Connect(ToggleWalkSpeedWithX) end
+
+for _, pair in ipairs({ { UI.aimlockToggle, "aimlock" }, { UI.wallCheckToggle, "wallCheck" }, { UI.autoShootToggle, "autoShoot" }, { UI.unaimToggle, "unaimBelow" }, { UI.autoUnaimSelfToggle, "autoUnaimSelf" }, { UI.aim360Toggle, "aim360" }, { UI.teamCheckToggle, "teamCheck" }, { UI.hitboxToggle, "hitboxEnabled" }, { UI.gunSwapToggle, "gunSwap" }, { UI.stickyAimToggle, "stickyAim" }, { UI.showRingToggle, "showRing" }, { UI.targetHighlightToggle, "UI.targetHighlight" }, { UI.targetTracerToggle, "targetTracer" }, { UI.tracerTagsToggle, "tracerTags" }, { UI.targetSkeletonToggle, "targetSkeleton" }, { UI.freezeGlowToggle, "freezeGlow" }, { UI.explosion3DToggle, "explosion3D" }, { UI.lightning3DToggle, "lightning3D" }, { UI.hitMarkerToggle, "hitMarker" } }) do SetupToggle(pair[1], pair[2]) end
+
+UI.walkSpeedBox.FocusLost:Connect(function() local n = tonumber(UI.walkSpeedBox.Text); UI.featureState.walkSpeed = n and math.clamp(n, 0, 2500) or 16; UI.walkSpeedBox.Text = tostring(UI.featureState.walkSpeed) end)
+UI.jumpPowerBox.FocusLost:Connect(function() local n = tonumber(UI.jumpPowerBox.Text); UI.featureState.jumpPower = n and math.clamp(n, 0, 300) or 50; UI.jumpPowerBox.Text = tostring(UI.featureState.jumpPower) end)
+UI.hitboxSizeBox.FocusLost:Connect(function() local n = tonumber(UI.hitboxSizeBox.Text); UI.state.hitboxSize = n and math.clamp(n, 1, 100) or 6; UI.hitboxSizeBox.Text = tostring(UI.state.hitboxSize); UpdateHitboxes() end)
+UI.autoShootDistBox.FocusLost:Connect(function() local n = tonumber(UI.autoShootDistBox.Text); UI.state.autoShootDist = (n and n > 0) and math.clamp(n, 1, 2000) or 240; UI.autoShootDistBox.Text = tostring(UI.state.autoShootDist) end)
+UI.maxDistBox.FocusLost:Connect(function() local n = tonumber(UI.maxDistBox.Text); UI.state.maxDistance = (n and n >= 0) and n or 0; UI.maxDistBox.Text = tostring(UI.state.maxDistance) end)
+UI.shuffleIntBox.FocusLost:Connect(function() local n = tonumber(UI.shuffleIntBox.Text); UI.state.shuffleInterval = (n and n >= 0.05) and n or 0.5; UI.shuffleIntBox.Text = tostring(UI.state.shuffleInterval) end)
+UI.aimSpeedBox.FocusLost:Connect(function() local n = tonumber(UI.aimSpeedBox.Text); UI.state.aimSpeed = n and math.clamp(n, 0, 100) or 100; UI.aimSpeedBox.Text = tostring(UI.state.aimSpeed) end)
+UI.autoShootDelayBox.FocusLost:Connect(function() local n = tonumber(UI.autoShootDelayBox.Text); UI.state.autoShootDelay = (n and n > 0) and math.clamp(n, 0.01, 11) or 0.12; UI.autoShootDelayBox.Text = tostring(UI.state.autoShootDelay) end)
+UI.acquireDelayBox.FocusLost:Connect(function() local n = tonumber(UI.acquireDelayBox.Text); UI.state.shootAfterAcquire = (n and n >= 0) and math.clamp(n, 0, 5) or 0.08; UI.acquireDelayBox.Text = tostring(UI.state.shootAfterAcquire) end)
+UI.swapIntervalBox.FocusLost:Connect(function() local n = tonumber(UI.swapIntervalBox.Text); UI.state.swapInterval = (n and n >= 0.05) and math.clamp(n, 0.05, 5) or 0.28; UI.swapIntervalBox.Text = tostring(UI.state.swapInterval) end)
+UI.fovSizeBox.FocusLost:Connect(function() local n = tonumber(UI.fovSizeBox.Text); UI.state.fovSize = n and math.clamp(n, 20, 600) or 140; UI.fovSizeBox.Text = tostring(UI.state.fovSize); UI.centerRing.Size = UDim2.fromOffset(UI.state.fovSize * 2, UI.state.fovSize * 2) end)
+UI.predictBox.FocusLost:Connect(function() local n = tonumber(UI.predictBox.Text); UI.state.predict = n and math.clamp(n, 0, 1) or 0.12; UI.predictBox.Text = tostring(UI.state.predict) end)
+UI.hitVolBox.FocusLost:Connect(function() local n = tonumber(UI.hitVolBox.Text); UI.state.hitVolume = n and math.clamp(n, 5, 11) or 7; UI.hitVolBox.Text = tostring(UI.state.hitVolume); UI.hitSound.Volume = UI.state.hitVolume end)
+
+local function SetSelectedPart(p) UI.selectedPart = p; UI.partLabel.Text = UI.state.randomPart and ("LOCK PART [" .. p .. "]") or "LOCK PART"; for _, d in ipairs(UI.parts) do UI.partButtons[d.instance].BackgroundColor3 = (d.instance == p) and Color3.fromRGB(122, 46, 186) or Color3.fromRGB(34, 34, 34) end end
+local function ShuffleAimPart() local pool = {}; for _, d in ipairs(UI.parts) do table.insert(pool, d.instance) end; for i = #pool, 2, -1 do local j = UI.rng:NextInteger(1, i); pool[i], pool[j] = pool[j], pool[i] end; local sub = {}; for i = 1, UI.rng:NextInteger(1, UI.state.shuffleCount) do table.insert(sub, pool[i]) end; local cands = {}; for _, p in ipairs(sub) do if p ~= UI.selectedPart then table.insert(cands, p) end end; SetSelectedPart((#cands > 0 and cands or sub)[UI.rng:NextInteger(1, #(#cands > 0 and cands or sub))]) end
+for _, d in ipairs(UI.parts) do if UI.partButtons[d.instance] then UI.partButtons[d.instance].MouseButton1Click:Connect(function() UI.state.randomPart = false; if UI.randomBtn then UI.randomBtn.BackgroundColor3, UI.randomBtn.Text = Color3.fromRGB(34, 34, 34), "RANDOM" end; SetSelectedPart(d.instance) end) end end
+if UI.randomBtn then UI.randomBtn.MouseButton1Click:Connect(function() UI.state.randomPart = not UI.state.randomPart; UI.randomBtn.BackgroundColor3 = UI.state.randomPart and Color3.fromRGB(130, 45, 205) or Color3.fromRGB(34, 34, 34); if UI.state.randomPart then ShuffleAimPart(); UI.randomBtn.Text = "RANDOM\nON"; UI.state.lastRandom = os.clock() else UI.randomBtn.Text = "RANDOM"; UI.partLabel.Text = "LOCK PART" end end) end
+local function CanSee(part) local rp = RaycastParams.new(); rp.FilterDescendantsInstances, rp.FilterType = { player.Character, UI.freezeFolder, UI.hitboxFolder }, Enum.RaycastFilterType.Exclude; local res = Workspace:Raycast(UI.Camera.CFrame.Position, part.Position - UI.Camera.CFrame.Position, rp); return not res or res.Instance:IsDescendantOf(part.Parent) end
+local function IsTargetOnFOV(targetPart) local sp, onScreen = UI.Camera:WorldToViewportPoint(targetPart.Position); if not onScreen or sp.Z <= 0 then return false end; local c = Vector2.new(UI.Camera.ViewportSize.X * 0.5, UI.Camera.ViewportSize.Y * 0.5); return (Vector2.new(sp.X, sp.Y) - c).Magnitude <= UI.state.fovSize end
+
+local function IsTargetHpBlocked(hum)
+	return UI.state.unaimBelow and hum ~= nil and hum.Health <= 13
+end
+local function IsSelfHpBlocked(hum)
+	return UI.state.autoUnaimSelf and hum ~= nil and hum.Health <= 13
+end
+
+local function TryAutoShoot(targetPart, targetUserId, now, root, myHum, targetHum)
+	if not UI.state.autoShoot or not targetPart or not root then return end
+	if IsSelfHpBlocked(myHum) or IsTargetHpBlocked(targetHum) then return end
+	if (targetPart.Position - root.Position).Magnitude > UI.state.autoShootDist then return end
+	if (now - UI.state.acquiredAt) < UI.state.shootAfterAcquire or (now - UI.state.lastShoot) < UI.state.autoShootDelay or not IsTargetOnFOV(targetPart) then return end
+	local tool = GetEquippedTool(); if not tool then return end
+	UI.state.lastShoot = now; RecordLocalAttack(targetUserId); tool:Activate()
+end
+
+UI.slotOrderCache = {}
+local function GetSlot123Tools(backpack, equipped)
+	local allTools = {}
+	for _, t in ipairs(backpack:GetChildren()) do
+		if t:IsA("Tool") then
+			if not UI.slotOrderCache[t] then UI.slotOrderCache[t] = #UI.slotOrderCache + 1 end
+			table.insert(allTools, t)
+		end
+	end
+	if equipped and equipped:IsA("Tool") then
+		if not UI.slotOrderCache[equipped] then UI.slotOrderCache[equipped] = 0 end
+		table.insert(allTools, equipped)
+	end
+	table.sort(allTools, function(a, b)
+		local oa, ob = UI.slotOrderCache[a] or 999, UI.slotOrderCache[b] or 999
+		if oa ~= ob then return oa < ob end
+		return a.Name < b.Name
+	end)
+	local slots123 = {}
+	for i = 1, math.min(3, #allTools) do table.insert(slots123, allTools[i]) end
+	return slots123
+end
+
+local function UpdateGunSwap(now, myHum, targetHum)
+	if not UI.state.gunSwap or IsSelfHpBlocked(myHum) or IsTargetHpBlocked(targetHum) then return end
+	if (now - UI.state.lastSwap) < UI.state.swapInterval then return end
+	local backpack = player:FindFirstChildOfClass("Backpack"); local char = player.Character; local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not backpack or not hum then return end
+	local equipped = GetEquippedTool()
+	local slots123 = GetSlot123Tools(backpack, equipped)
+	if #slots123 <= 1 then return end
+	local pool = {}
+	for _, t in ipairs(slots123) do if t ~= equipped then table.insert(pool, t) end end
+	if #pool == 0 then return end
+	UI.state.swapSlotIndex = (UI.state.swapSlotIndex % #pool) + 1
+	local nextTool = pool[UI.state.swapSlotIndex]
+	if nextTool and nextTool.Parent == backpack then UI.state.lastSwap = now; pcall(function() hum:EquipTool(nextTool) end) end
+end
+
+-- Strict Target List lock: when HasTargetList() is true, NEVER aim at anyone not in UI.targetList
+local function FindBestTarget(root)
+	local center = Vector2.new(UI.Camera.ViewportSize.X * 0.5, UI.Camera.ViewportSize.Y * 0.5)
+	local hasList = HasTargetList()
+	if UI.state.stickyAim and UI.currentAimUserId then
+		if not hasList or UI.targetList[UI.currentAimUserId] ~= nil then
+			local lp = Players:GetPlayerByUserId(UI.currentAimUserId)
+			local vc = lp and lp.Character; local vh = vc and vc:FindFirstChildOfClass("Humanoid"); local tp = vc and vc:FindFirstChild(UI.selectedPart)
+			if lp and IsAllowedTargetPlayer(lp) and vh and vh.Health > 0 and not IsTargetHpBlocked(vh) and tp and not (UI.state.teamCheck and lp.Team ~= nil and lp.Team == player.Team) then
+				local d = (tp.Position - root.Position).Magnitude
+				if (UI.state.maxDistance == 0 or d <= UI.state.maxDistance) and (not UI.state.wallCheck or CanSee(tp)) then return tp, vc, lp, vh end
+			end
+		end
+	end
+	local bestPart, bestChar, bestPlr, bestHum, bestMetric = nil, nil, nil, nil, math.huge
+	for _, v in ipairs(Players:GetPlayers()) do
+		if not IsAllowedTargetPlayer(v) or (UI.state.teamCheck and v.Team ~= nil and v.Team == player.Team) then continue end
+		local vc = v.Character; local vh = vc and vc:FindFirstChildOfClass("Humanoid"); local vr = vc and vc:FindFirstChild("HumanoidRootPart")
+		if not vh or not vr or vh.Health <= 0 or IsTargetHpBlocked(vh) then continue end
+		local tp = vc:FindFirstChild(UI.selectedPart); if not tp then continue end
+		local d = (tp.Position - root.Position).Magnitude; if UI.state.maxDistance > 0 and d > UI.state.maxDistance then continue end
+		if UI.state.wallCheck and not CanSee(tp) then continue end
+		local metric = d
+		if not UI.state.aim360 then
+			local sp, os = UI.Camera:WorldToViewportPoint(tp.Position)
+			if not os or sp.Z <= 0 then continue end
+			metric = (Vector2.new(sp.X, sp.Y) - center).Magnitude
+			if metric > UI.state.fovSize and UI.state.showRing then continue end
+		end
+		if metric < bestMetric then bestMetric, bestPart, bestChar, bestPlr, bestHum = metric, tp, vc, v, vh end
+	end
+	return bestPart, bestChar, bestPlr, bestHum
+end
+
+local function UpdateTargetESP()
+	local vp, myRoot = UI.Camera.ViewportSize, player.Character and player.Character:FindFirstChild("HumanoidRootPart"); local origin = Vector2.new(vp.X * 0.5, vp.Y)
+	for uid, e in pairs(UI.espPool) do
+		local plr = UI.targetList[uid] and Players:GetPlayerByUserId(uid); local vc = plr and plr.Character; local vh = vc and vc:FindFirstChildOfClass("Humanoid")
+		if not vc or not vh or vh.Health <= 0 then e.tracer.Visible, e.tag.Visible = false, false; for _, b in ipairs(e.bones) do b.Visible = false end; continue end
+		local anchor = vc:FindFirstChild("HumanoidRootPart") or vc:FindFirstChild("Head")
+		if UI.state.targetTracer and anchor then local sp, os = UI.Camera:WorldToViewportPoint(anchor.Position); if os and sp.Z > 0 then local ep = Vector2.new(sp.X, sp.Y); drawLine(e.tracer, origin, ep); if UI.state.tracerTags then e.tag.Text = string.format("%s (@%s) | %d", plr.DisplayName, plr.Name, myRoot and math.floor((anchor.Position - myRoot.Position).Magnitude) or 0); e.tag.Position, e.tag.Visible = UDim2.fromOffset(ep.X, ep.Y - 8), true else e.tag.Visible = false end else e.tracer.Visible, e.tag.Visible = false, false end else e.tracer.Visible, e.tag.Visible = false, false end
+		if UI.state.targetSkeleton then local pl = vc:FindFirstChild("UpperTorso") and UI.BONES_R15 or UI.BONES_R6; for i = 1, UI.BONE_COUNT do local bf, pair = e.bones[i], pl[i]; local p0, p1 = pair and vc:FindFirstChild(pair[1]), pair and vc:FindFirstChild(pair[2]); if p0 and p1 then local s0, o0 = UI.Camera:WorldToViewportPoint(p0.Position); local s1, o1 = UI.Camera:WorldToViewportPoint(p1.Position); if o0 and o1 and s0.Z > 0 and s1.Z > 0 then drawLine(bf, Vector2.new(s0.X, s0.Y), Vector2.new(s1.X, s1.Y)) else bf.Visible = false end else bf.Visible = false end end else for _, b in ipairs(e.bones) do b.Visible = false end end
+	end
+end
+
+local function UpdateShockwaves(now)
+	for i = #UI.activeShockwaves, 1, -1 do
+		local w = UI.activeShockwaves[i]; local el = now - w.created
+		if el >= 0.55 or now >= w.expires then pcall(function() w.box:Destroy(); w.part:Destroy() end); table.remove(UI.activeShockwaves, i)
+		else local a = math.clamp(el / 0.55, 0, 1); local s = 3 + a * 44
+			if w.part and w.part.Parent then w.part.Size, w.part.Transparency = Vector3.new(s, math.max(0.05, 0.25 * (1 - a)), s), math.clamp(0.2 + a * 0.8, 0, 1) end
+			if w.box and w.box.Parent then w.box.Transparency = math.clamp(0.2 + a * 0.8, 0, 1) end
+		end
+	end
+end
+local function UpdatePurpleLightnings(now)
+	for i = #UI.activeLightnings, 1, -1 do local b = UI.activeLightnings[i]; local el = now - b.created
+		if el < 0 or el >= UI.LIGHTNING_DURATION or now >= b.expires then for _, s in ipairs(b.parts) do pcall(function() s.part:Destroy() end) end; for _, o in ipairs(b.outlines or {}) do pcall(function() o.box:Destroy() end) end; pcall(function() b.flashBox:Destroy(); b.flash:Destroy() end); table.remove(UI.activeLightnings, i)
+		else local a = math.clamp(el / UI.LIGHTNING_DURATION, 0, 1); local fl = (math.sin(now * 70) > -0.35) and 0 or 0.14; for _, s in ipairs(b.parts) do if s.part and s.part.Parent then s.part.Transparency = math.clamp(s.baseTrans + a * (1 - s.baseTrans) + fl, 0, 1) end end; for _, o in ipairs(b.outlines or {}) do if o.box and o.box.Parent then o.box.Transparency = math.clamp(o.baseTrans + a * (1 - o.baseTrans) + fl, 0, 1) end end; if b.flash and b.flash.Parent then local sz = 4.2 + a * 9.5; b.flash.Size, b.flash.Transparency = Vector3.new(sz, sz, sz), math.clamp(0.05 + a * 0.95, 0, 1) end; if b.flashLight and b.flashLight.Parent then b.flashLight.Brightness = 11 * (1 - a) end; if b.flashBox and b.flashBox.Parent then b.flashBox.Transparency = math.clamp(0.05 + a * 0.95, 0, 1) end end
+	end
+end
+local function UpdateGoldBeamFinishers(now)
+	for i = #UI.activeGoldBeams, 1, -1 do
+		local g = UI.activeGoldBeams[i]; local el = now - g.created
+		if el >= UI.GOLD_BEAM_DURATION or now >= g.expires then
+			for _, obj in ipairs({ g.beamBox, g.coreBeam, g.outerBeam, g.haloRing, g.decalPart }) do pcall(function() obj:Destroy() end) end
+			table.remove(UI.activeGoldBeams, i)
+		else
+			local strength = math.min(math.clamp(el / UI.GOLD_BEAM_FADE_TIME, 0, 1), math.clamp((g.expires - now) / UI.GOLD_BEAM_FADE_TIME, 0, 1))
+			local eff = strength * (0.88 + 0.12 * math.sin(now * 22))
+			local baseCF = CFrame.new(g.groundPos.X, g.groundPos.Y + g.beamHeight * 0.5, g.groundPos.Z)
+			if g.coreBeam and g.coreBeam.Parent then local w = 1.4 + 2.4 * strength; g.coreBeam.Size, g.coreBeam.CFrame, g.coreBeam.Transparency = Vector3.new(w, g.beamHeight, w), baseCF, math.clamp(1 - eff * 0.95, 0, 1) end
+			if g.outerBeam and g.outerBeam.Parent then local w = 4.8 + 6.0 * strength; g.outerBeam.Size, g.outerBeam.CFrame, g.outerBeam.Transparency = Vector3.new(w, g.beamHeight, w), baseCF, math.clamp(1 - eff * 0.72, 0, 1) end
+			if g.beamBox and g.beamBox.Parent then g.beamBox.Transparency = math.clamp(1 - eff * 0.8, 0, 1) end
+			if g.haloRing and g.haloRing.Parent then local r = 12 + (1 - strength) * 16 + math.sin(now * 10) * 1.8; g.haloRing.Size, g.haloRing.CFrame, g.haloRing.Transparency = Vector3.new(r, 0.5, r), CFrame.new(g.groundPos.X, g.groundPos.Y + 0.25, g.groundPos.Z), math.clamp(1 - eff * 0.78, 0, 1) end
+			if g.decalPart and g.decalPart.Parent then g.decalPart.CFrame = CFrame.new(g.groundPos.X, g.groundPos.Y + 0.08, g.groundPos.Z) * CFrame.Angles(0, now * 2.2, 0) end
+			if g.goldDecal and g.goldDecal.Parent then g.goldDecal.Transparency = math.clamp(1 - eff * 0.9, 0, 1) end
+			if g.light and g.light.Parent then g.light.Brightness = 16 * eff end
+		end
+	end
+end
+local function UpdateFrozenSkeletons3D(now)
+	for i = #UI.active3DFreezes, 1, -1 do local s = UI.active3DFreezes[i]
+		if now >= s.expires then for _, e in ipairs(s.parts) do pcall(function() e.part:Destroy() end) end; for _, o in ipairs(s.outlines or {}) do pcall(function() o.box:Destroy() end) end; table.remove(UI.active3DFreezes, i)
+		else local fa = (now > s.holdUntil) and math.clamp((now - s.holdUntil) / UI.FREEZE_FADE_DURATION, 0, 1) or 0; for _, e in ipairs(s.parts) do if e.part and e.part.Parent then e.part.Transparency = math.clamp(e.baseTrans + fa * (1 - e.baseTrans), 0, 1) end end; for _, o in ipairs(s.outlines or {}) do if o.box and o.box.Parent then o.box.Transparency = math.clamp(o.baseTrans + fa * (1 - o.baseTrans), 0, 1) end end end
+	end
+end
+local function UpdateExplosions3D(now)
+	for i = #UI.active3DExplosions, 1, -1 do local e = UI.active3DExplosions[i]; local el = now - e.created
+		if el < 0 or el >= UI.EXPLOSION_DURATION or now >= e.expires then for _, obj in ipairs({ e.groundBox, e.groundBlast, e.ringBox, e.ring, e.box, e.sphere }) do pcall(function() obj:Destroy() end) end; table.remove(UI.active3DExplosions, i)
+		else local a = math.clamp(el / UI.EXPLOSION_DURATION, 0, 1); local r = 2.5 + a * 16; if e.sphere and e.sphere.Parent then e.sphere.Size, e.sphere.Transparency = Vector3.new(r, r, r), math.clamp(0.08 + a * 0.92, 0, 1) end; if e.blastLight and e.blastLight.Parent then e.blastLight.Brightness = 13 * (1 - a) end; if e.box and e.box.Parent then e.box.Transparency = math.clamp(0.08 + a * 0.92, 0, 1) end; local gs = 7 + a * 44; if e.groundBlast and e.groundBlast.Parent then e.groundBlast.Size, e.groundBlast.Transparency = Vector3.new(gs, 0.4, gs), math.clamp(0.14 + a * 0.86, 0, 1) end; if e.groundBox and e.groundBox.Parent then e.groundBox.Transparency = math.clamp(0.15 + a * 0.85, 0, 1) end; local rs = 4.8 + a * 26; if e.ring and e.ring.Parent then e.ring.Size, e.ring.Transparency = Vector3.new(rs, 0.3, rs), math.clamp(0.12 + a * 0.88, 0, 1) end; if e.ringBox and e.ringBox.Parent then e.ringBox.Transparency = math.clamp(0.15 + a * 0.85, 0, 1) end end
+	end
+end
+local function UpdateHitMarker(now) if not UI.state.hitMarker or now >= UI.state.hitUntil then UI.hitMarkerFrame.Visible = false; return end; local t = 1 - ((UI.state.hitUntil - now) / UI.HIT_MARKER_DURATION); UI.hitMarkerFrame.Size = UDim2.fromOffset(math.floor(26 * (1 + t * 0.35)), math.floor(26 * (1 + t * 0.35))); for _, tk in ipairs(UI.hitTicks) do tk.BackgroundTransparency = t end end
+local function UpdateFloatingMotes(now, dt) if UI.backdropDim.BackgroundTransparency >= 0.99 then return end; for _, m in ipairs(UI.motes) do m.x = m.x + m.vx * dt; m.y = m.y + m.vy * dt; if m.y < -0.02 then m.y, m.x = 1.02, UI.moteRng:NextNumber(0, 1) end; if m.x < -0.02 then m.x = 1.02 elseif m.x > 1.02 then m.x = -0.02 end; m.frame.Position = UDim2.fromScale(m.x, m.y); m.frame.BackgroundTransparency = math.clamp(m.baseAlpha + math.sin(now * 2.4 + m.phase) * 0.14, 0.1, 0.92) end; UI.podTopLeft.Position = UDim2.new(0.5, -565, 0.5, -275 + math.sin(now * 1.4) * 10); UI.podBottomRight.Position = UDim2.new(0.5, 265, 0.5, 78 + math.cos(now * 1.2) * 10) end
+
+UI.smallBox = Instance.new("ImageButton"); UI.smallBox.Name, UI.smallBox.Size, UI.smallBox.Position, UI.smallBox.BackgroundColor3, UI.smallBox.BorderSizePixel, UI.smallBox.Image, UI.smallBox.ScaleType, UI.smallBox.ImageTransparency, UI.smallBox.BackgroundTransparency, UI.smallBox.Visible, UI.smallBox.ZIndex, UI.smallBox.Parent = "MinimizedLogoBox", UDim2.fromOffset(60, 60), UDim2.new(0, 18, 0.5, -30), Color3.fromRGB(18, 8, 28), 0, UI.DECAL_IDS.logoBox, Enum.ScaleType.Fit, 1, 1, false, 20, UI.screenGui; Instance.new("UICorner", UI.smallBox).CornerRadius = UDim.new(0, 14)
+UI.smallStroke = Instance.new("UIStroke"); UI.smallStroke.Color, UI.smallStroke.Thickness, UI.smallStroke.Transparency, UI.smallStroke.Parent = Color3.fromRGB(215, 70, 255), 2, 1, UI.smallBox
+do
+	local dragging, dragStart, startPos, moved
+	UI.smallBox.InputBegan:Connect(function(i) if isPointerInput(i) then dragging, moved, dragStart, startPos = true, false, i.Position, UI.smallBox.Position end end)
+	UserInputService.InputChanged:Connect(function(i) if dragging and isMoveInput(i) then local d = i.Position - dragStart; if d.Magnitude > 6 then moved = true end; UI.smallBox.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y) end end)
+	UserInputService.InputEnded:Connect(function(i)
+		if dragging and isPointerInput(i) then
+			dragging = false
+			if not moved and UI.isMinimized and not UI.isTransitioning then
+				UI.isTransitioning, UI.isMinimized = true, false
+				TweenService:Create(UI.smallBox, TweenInfo.new(0.2), { ImageTransparency = 1, BackgroundTransparency = 1 }):Play(); TweenService:Create(UI.smallStroke, TweenInfo.new(0.2), { Transparency = 1 }):Play()
+				task.delay(0.2, function() UI.smallBox.Visible, UI.backdropDim.Visible, UI.main.Visible, UI.podTopLeft.Visible, UI.podBottomRight.Visible = false, true, true, true, true; TweenService:Create(UI.backdropDim, TweenInfo.new(0.28), { BackgroundTransparency = 0.4 }):Play(); TweenService:Create(UI.main, TweenInfo.new(0.28), { BackgroundTransparency = 0.16 }):Play(); TweenService:Create(UI.frameDecal, TweenInfo.new(0.28), { ImageTransparency = 0 }):Play(); TweenService:Create(UI.podTopLeft, TweenInfo.new(0.28), { ImageTransparency = 0 }):Play(); TweenService:Create(UI.podBottomRight, TweenInfo.new(0.28), { ImageTransparency = 0 }):Play(); for _, m in ipairs(UI.motes) do TweenService:Create(m.frame, TweenInfo.new(0.28), { BackgroundTransparency = m.baseAlpha }):Play() end; task.delay(0.28, function() UI.isTransitioning = false end) end)
+			end
+		end
+	end)
+end
+if UI.minBtn then UI.minBtn.MouseButton1Click:Connect(function()
+	if UI.isMinimized or UI.isTransitioning then return end; UI.isTransitioning, UI.isMinimized = true, true
+	TweenService:Create(UI.backdropDim, TweenInfo.new(0.32), { BackgroundTransparency = 1 }):Play(); TweenService:Create(UI.main, TweenInfo.new(0.32), { BackgroundTransparency = 1 }):Play(); TweenService:Create(UI.frameDecal, TweenInfo.new(0.32), { ImageTransparency = 1 }):Play(); TweenService:Create(UI.podTopLeft, TweenInfo.new(0.32), { ImageTransparency = 1 }):Play(); TweenService:Create(UI.podBottomRight, TweenInfo.new(0.32), { ImageTransparency = 1 }):Play()
+	for _, m in ipairs(UI.motes) do TweenService:Create(m.frame, TweenInfo.new(0.32), { BackgroundTransparency = 1 }):Play() end
+	task.delay(0.32, function() UI.main.Visible, UI.podTopLeft.Visible, UI.podBottomRight.Visible, UI.backdropDim.Visible, UI.smallBox.Visible = false, false, false, false, true; TweenService:Create(UI.smallBox, TweenInfo.new(0.22), { ImageTransparency = 0, BackgroundTransparency = 0.12 }):Play(); TweenService:Create(UI.smallStroke, TweenInfo.new(0.22), { Transparency = 0.15 }):Play(); UI.isTransitioning = false end)
+end) end
+
+UserInputService.InputBegan:Connect(function(input, gp)
+	if gp then return end
+	if input.KeyCode == Enum.KeyCode.Q then UI.state.aimlock = not UI.state.aimlock; UI.state.hpAutoPaused = false; if UI.toggleRefreshers.aimlock then UI.toggleRefreshers.aimlock() end; if not UI.state.aimlock then UI.currentAimUserId, UI.targetHighlight.Enabled = nil, false end
+	elseif input.KeyCode == Enum.KeyCode.X then ToggleWalkSpeedWithX() end
+end)
+
+UI.renderConn = RunService.RenderStepped:Connect(function(dt)
+	local now = os.clock()
+	UI.centerRing.Size = UDim2.fromOffset(UI.state.fovSize * 2, UI.state.fovSize * 2)
+	UI.centerRing.Visible = UI.state.showRing and (not UI.main.Visible or UI.isMinimized)
+	UpdateFloatingMotes(now, dt); UpdateCharacterFeatures(); UpdateTargetESP()
+	UpdateShockwaves(now); UpdatePurpleLightnings(now); UpdateGoldBeamFinishers(now)
+	UpdateFrozenSkeletons3D(now); UpdateExplosions3D(now); UpdateHitMarker(now); UpdateHitboxes()
+	if UI.state.randomPart and (now - UI.state.lastRandom) >= UI.state.shuffleInterval then ShuffleAimPart(); UI.state.lastRandom = now end
+
+	local char = player.Character; local root = char and char:FindFirstChild("HumanoidRootPart"); local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not root or not hum then UI.currentAimUserId, UI.targetHighlight.Enabled = nil, false; return end
+
+	if UI.state.autoUnaimSelf then
+		if hum.Health <= 13 then
+			if not UI.state.hpAutoPaused then
+				UI.state.hpAutoPaused = true
+				UI.state.aimBeforeHpPause = UI.state.aimlock
+				UI.state.shootBeforeHpPause = UI.state.autoShoot
+				UI.state.swapBeforeHpPause = UI.state.gunSwap
+			end
+			if UI.state.aimlock then UI.state.aimlock = false; if UI.toggleRefreshers.aimlock then UI.toggleRefreshers.aimlock() end end
+			if UI.state.autoShoot then UI.state.autoShoot = false; if UI.toggleRefreshers.autoShoot then UI.toggleRefreshers.autoShoot() end end
+			if UI.state.gunSwap then UI.state.gunSwap = false; if UI.toggleRefreshers.gunSwap then UI.toggleRefreshers.gunSwap() end end
+			UI.currentAimUserId, UI.targetHighlight.Enabled = nil, false
+			return
+		elseif UI.state.hpAutoPaused and hum.Health >= 14 then
+			UI.state.hpAutoPaused = false
+			if UI.state.aimBeforeHpPause then UI.state.aimlock = true; if UI.toggleRefreshers.aimlock then UI.toggleRefreshers.aimlock() end end
+			if UI.state.shootBeforeHpPause then UI.state.autoShoot = true; if UI.toggleRefreshers.autoShoot then UI.toggleRefreshers.autoShoot() end end
+			if UI.state.swapBeforeHpPause then UI.state.gunSwap = true; if UI.toggleRefreshers.gunSwap then UI.toggleRefreshers.gunSwap() end end
+		end
+	elseif UI.state.hpAutoPaused then
+		UI.state.hpAutoPaused = false
+	end
+
+	local aimPart, aimChar, aimPlr, aimHum
+	if UI.state.aimlock then
+		aimPart, aimChar, aimPlr, aimHum = FindBestTarget(root)
+		local newAimUid = aimPlr and aimPlr.UserId or nil
+		if newAimUid ~= UI.currentAimUserId then UI.state.acquiredAt = now end
+		UI.currentAimUserId = newAimUid
+		if aimPart and not IsTargetHpBlocked(aimHum) then
+			local rt = aimChar and aimChar:FindFirstChild("HumanoidRootPart")
+			local tCF = CFrame.new(UI.Camera.CFrame.Position, aimPart.Position + (rt and rt.AssemblyLinearVelocity or Vector3.zero) * UI.state.predict)
+			local spd = UI.state.aimSpeed / 100
+			if spd >= 1 then UI.Camera.CFrame = tCF elseif spd > 0 then UI.Camera.CFrame = UI.Camera.CFrame:Lerp(tCF, math.clamp(spd * dt * 15, 0, 1)) end
+		end
+	else
+		UI.currentAimUserId = nil
+	end
+
+	local showHL = UI.state.hitboxEnabled and UI.state.targetHighlight and (aimChar ~= nil) and not IsTargetHpBlocked(aimHum)
+	UI.targetHighlight.FillColor = Color3.fromRGB(185, 65, 255)
+	UI.targetHighlight.OutlineColor = Color3.fromRGB(235, 175, 255)
+	UI.targetHighlight.Adornee = showHL and aimChar or nil
+	UI.targetHighlight.Enabled = showHL
+
+	UpdateGunSwap(now, hum, aimHum)
+	if aimPart then TryAutoShoot(aimPart, UI.currentAimUserId, now, root, hum, aimHum) end
+end)
+
+local function switchTab(name)
+	if UI.activeTab == name then return end
+	for n, page in pairs(UI.tabFrames) do page.Visible = n == name end
+	for n, btn in pairs(UI.tabButtons) do local on = n == name; btn.BackgroundTransparency = on and 0.15 or 1; UI.tabIcons[n].ImageTransparency = on and 0 or 0.45 end
+	UI.activeTab = name; if name == "Targets" then RefreshTargetCanvas() end
+end
+for n, b in pairs(UI.tabButtons) do if b then b.MouseButton1Click:Connect(function() switchTab(n) end) end end
+switchTab("Main")
+
+if UI.closeBtn then UI.closeBtn.MouseButton1Click:Connect(function()
+	if UI.renderConn then UI.renderConn:Disconnect() end
+	RestoreNoclip(); ClearHitboxes()
+	for _, w in ipairs(UI.activeShockwaves) do pcall(function() w.box:Destroy(); w.part:Destroy() end) end
+	for _, b in ipairs(UI.activeLightnings) do for _, s in ipairs(b.parts) do pcall(function() s.part:Destroy() end) end; for _, o in ipairs(b.outlines or {}) do pcall(function() o.box:Destroy() end) end; pcall(function() b.flashBox:Destroy(); b.flash:Destroy() end) end
+	for _, g in ipairs(UI.activeGoldBeams) do for _, obj in ipairs({ g.beamBox, g.coreBeam, g.outerBeam, g.haloRing, g.decalPart }) do pcall(function() obj:Destroy() end) end end
+	for _, s in ipairs(UI.active3DFreezes) do for _, e in ipairs(s.parts) do pcall(function() e.part:Destroy() end) end; for _, o in ipairs(s.outlines or {}) do pcall(function() o.box:Destroy() end) end end
+	for _, e in ipairs(UI.active3DExplosions) do for _, obj in ipairs({ e.groundBox, e.groundBlast, e.ringBox, e.ring, e.box, e.sphere }) do pcall(function() obj:Destroy() end) end end
+	if UI.freezeFolder then UI.freezeFolder:Destroy() end; if UI.hitboxFolder then UI.hitboxFolder:Destroy() end
+	pcall(function() UI.hitSound:Destroy() end); UI.espGui:Destroy(); UI.backdropGui:Destroy(); UI.screenGui:Destroy()
+end) end
