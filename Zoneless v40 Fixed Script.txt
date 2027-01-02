@@ -1,0 +1,311 @@
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
+local SoundService = game:GetService("SoundService")
+local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+
+local function isPointerInput(i)
+	if not i or not i.UserInputType then return false end
+	local ok, n = pcall(function() return i.UserInputType.Name end)
+	return ok and (n == "MouseButton1" or n == "Touch")
+end
+local function isMoveInput(i)
+	if not i or not i.UserInputType then return false end
+	local ok, n = pcall(function() return i.UserInputType.Name end)
+	return ok and (n == "MouseMovement" or n == "Touch")
+end
+local function isAttackInput(i)
+	if not i or not i.UserInputType then return false end
+	local ok, n = pcall(function() return i.UserInputType.Name end)
+	return ok and (n == "MouseButton1" or n == "MouseButton2" or n == "Touch")
+end
+
+local player = Players.LocalPlayer
+if not player then return end
+
+local UI = {}
+
+UI.playerGui = player:WaitForChild("PlayerGui")
+UI.Camera = Workspace.CurrentCamera or Workspace:WaitForChild("Camera")
+Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+	if Workspace.CurrentCamera then UI.Camera = Workspace.CurrentCamera end
+end)
+
+UI.DECAL_IDS = {
+	logoBox = "rbxassetid://113481446519897",
+	podTopLeft = "rbxassetid://120131022254906",
+	podBottomRight = "rbxassetid://138302192141495",
+	mainFrame = "rbxassetid://125141205125053",
+	mainTabIcon = "rbxassetid://108702919612389",
+	targetsTabIcon = "rbxassetid://106924170268331",
+	creditsTabIcon = "rbxassetid://108683351150204",
+	goldFinisherAsset = "rbxassetid://122892602795552",
+	beamSoundAsset = "rbxassetid://139620337204036",
+	explosionSoundAsset = "rbxassetid://138687206526097",
+}
+
+UI.backdropGui = Instance.new("ScreenGui")
+UI.backdropGui.Name, UI.backdropGui.ResetOnSpawn, UI.backdropGui.IgnoreGuiInset, UI.backdropGui.DisplayOrder, UI.backdropGui.Parent = "ZonelessBackdrop", false, true, 9999, UI.playerGui
+UI.backdropDim = Instance.new("Frame")
+UI.backdropDim.Size, UI.backdropDim.BackgroundColor3, UI.backdropDim.BackgroundTransparency, UI.backdropDim.BorderSizePixel, UI.backdropDim.Active, UI.backdropDim.Parent = UDim2.fromScale(1, 1), Color3.new(0, 0, 0), 0.4, 0, false, UI.backdropGui
+UI.motesHolder = Instance.new("Frame")
+UI.motesHolder.Size, UI.motesHolder.BackgroundTransparency, UI.motesHolder.ClipsDescendants, UI.motesHolder.Active, UI.motesHolder.Parent = UDim2.fromScale(1, 1), 1, true, false, UI.backdropDim
+
+UI.screenGui = Instance.new("ScreenGui")
+UI.screenGui.Name, UI.screenGui.ResetOnSpawn, UI.screenGui.IgnoreGuiInset, UI.screenGui.DisplayOrder, UI.screenGui.Parent = "Zoneless", false, true, 10000, UI.playerGui
+UI.uiRoot = Instance.new("Frame")
+UI.uiRoot.Name, UI.uiRoot.Size, UI.uiRoot.BackgroundTransparency, UI.uiRoot.Active, UI.uiRoot.Parent = "UIRoot", UDim2.fromScale(1, 1), 1, false, UI.screenGui
+local function makeFloatingPod(name, imageId, size, pos)
+	local pod = Instance.new("ImageLabel")
+	pod.Name, pod.Size, pod.Position, pod.BackgroundTransparency, pod.BorderSizePixel = name, size, pos, 1, 0
+	pod.Image, pod.ImageTransparency, pod.ScaleType, pod.Active, pod.ZIndex, pod.Parent = imageId or "", 0, Enum.ScaleType.Fit, false, 1, UI.uiRoot
+	return pod
+end
+UI.podTopLeft = makeFloatingPod("podTopLeft", UI.DECAL_IDS.podTopLeft, UDim2.fromOffset(285, 205), UDim2.new(0.5, -565, 0.5, -275))
+UI.podBottomRight = makeFloatingPod("podBottomRight", UI.DECAL_IDS.podBottomRight, UDim2.fromOffset(295, 210), UDim2.new(0.5, 265, 0.5, 78))
+
+UI.main = Instance.new("Frame")
+UI.main.Name, UI.main.Size, UI.main.Position, UI.main.BackgroundColor3, UI.main.BackgroundTransparency = "Main", UDim2.new(0, 440, 0, 344), UDim2.new(0.5, -220, 0.5, -172), Color3.fromRGB(10, 6, 14), 0.16
+UI.main.BorderSizePixel, UI.main.Active, UI.main.ClipsDescendants, UI.main.ZIndex, UI.main.Parent = 0, true, false, 3, UI.uiRoot
+Instance.new("UICorner", UI.main).CornerRadius = UDim.new(0, 13)
+
+UI.innerClip = Instance.new("Frame")
+UI.innerClip.Size, UI.innerClip.BackgroundTransparency, UI.innerClip.ClipsDescendants, UI.innerClip.Active, UI.innerClip.ZIndex, UI.innerClip.Parent = UDim2.fromScale(1, 1), 1, true, false, 5, UI.main
+UI.frameDecal = Instance.new("ImageLabel")
+UI.frameDecal.Name, UI.frameDecal.Size, UI.frameDecal.Position, UI.frameDecal.AnchorPoint, UI.frameDecal.Rotation = "NeonFrameDecal", UDim2.fromScale(2, 2), UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5), 90
+UI.frameDecal.BackgroundTransparency, UI.frameDecal.Image, UI.frameDecal.ScaleType, UI.frameDecal.Active, UI.frameDecal.ZIndex, UI.frameDecal.Parent = 1, UI.DECAL_IDS.mainFrame, Enum.ScaleType.Stretch, false, 12, UI.main
+UI.mainStroke = Instance.new("UIStroke")
+UI.mainStroke.Color, UI.mainStroke.Thickness, UI.mainStroke.Transparency, UI.mainStroke.Parent = Color3.fromRGB(210, 65, 255), 2.5, 0.15, UI.main
+
+UI.animButtons = {}
+UI.sectionDropdowns = {}
+UI.sideTabs = Instance.new("ScrollingFrame")
+UI.sideTabs.Size, UI.sideTabs.Position, UI.sideTabs.BackgroundTransparency, UI.sideTabs.BorderSizePixel = UDim2.new(0, 64, 1, -38), UDim2.new(0, 6, 0, 32), 1, 0
+UI.sideTabs.ScrollBarThickness, UI.sideTabs.CanvasSize, UI.sideTabs.AutomaticCanvasSize, UI.sideTabs.ZIndex, UI.sideTabs.Parent = 2, UDim2.new(0, 0, 0, 0), Enum.AutomaticSize.Y, 6, UI.innerClip
+UI.tabLayout = Instance.new("UIListLayout")
+UI.tabLayout.Padding, UI.tabLayout.SortOrder, UI.tabLayout.HorizontalAlignment, UI.tabLayout.Parent = UDim.new(0, 9), Enum.SortOrder.LayoutOrder, Enum.HorizontalAlignment.Center, UI.sideTabs
+
+UI.tabIndicator = Instance.new("Frame")
+UI.tabIndicator.Name, UI.tabIndicator.Size, UI.tabIndicator.Position = "ActiveTabBar", UDim2.new(0, 3, 0, 26), UDim2.new(0, 2, 0.5, -13)
+UI.tabIndicator.BackgroundColor3, UI.tabIndicator.BorderSizePixel, UI.tabIndicator.ZIndex, UI.tabIndicator.Parent = Color3.fromRGB(225, 110, 255), 0, 12, UI.sideTabs
+Instance.new("UICorner", UI.tabIndicator).CornerRadius = UDim.new(1, 0)
+
+local function AttachButtonAnim(btn, opts)
+	if not btn or not btn:IsA("GuiButton") then return end
+	opts = opts or {}
+	local hoverScale = opts.hoverScale or 1.04
+	local pressScale = opts.pressScale or 0.95
+	local scale = btn:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+	scale.Parent = btn
+	local stroke = btn:FindFirstChildOfClass("UIStroke")
+	if not stroke and opts.stroke ~= false then
+		stroke = Instance.new("UIStroke")
+		stroke.Color = opts.strokeColor or Color3.fromRGB(185, 85, 255)
+		stroke.Thickness = opts.strokeThickness or 1
+		stroke.Transparency = opts.strokeIdle or 0.72
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		stroke.Parent = btn
+	end
+	local hovered, pressed = false, false
+	local function refresh()
+		local targetScale = pressed and pressScale or (hovered and hoverScale or 1)
+		TweenService:Create(scale, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = targetScale }):Play()
+		if stroke then
+			local targetTrans = pressed and 0.1 or (hovered and 0.22 or (opts.strokeIdle or 0.72))
+			TweenService:Create(stroke, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = targetTrans }):Play()
+		end
+	end
+	btn.MouseEnter:Connect(function() hovered = true; refresh() end)
+	btn.MouseLeave:Connect(function() hovered = false; pressed = false; refresh() end)
+	btn.MouseButton1Down:Connect(function() pressed = true; refresh() end)
+	btn.MouseButton1Up:Connect(function() pressed = false; refresh() end)
+	table.insert(UI.animButtons, { btn = btn, scale = scale, stroke = stroke })
+end
+
+local function MakeSectionDropdown(parent, title, order, defaultOpen)
+	local open = (defaultOpen ~= false)
+	local header = Instance.new("TextButton")
+	header.Name = "Section_" .. title:gsub("%W+", "")
+	header.Size = UDim2.new(1, 0, 0, 32)
+	header.BackgroundColor3 = Color3.fromRGB(34, 18, 54)
+	header.BackgroundTransparency = 0.12
+	header.BorderSizePixel = 0
+	header.LayoutOrder = order
+	header.Text = ""
+	header.AutoButtonColor = false
+	header.ZIndex = 11
+	header.Parent = parent
+	Instance.new("UICorner", header).CornerRadius = UDim.new(0, 8)
+	local hStroke = Instance.new("UIStroke")
+	hStroke.Color = Color3.fromRGB(190, 85, 255)
+	hStroke.Thickness = 1.2
+	hStroke.Transparency = 0.45
+	hStroke.Parent = header
+
+	local accent = Instance.new("Frame")
+	accent.Size, accent.Position, accent.BackgroundColor3, accent.BorderSizePixel, accent.ZIndex, accent.Parent = UDim2.new(0, 4, 0.62, 0), UDim2.new(0, 8, 0.19, 0), Color3.fromRGB(215, 95, 255), 0, 12, header
+	Instance.new("UICorner", accent).CornerRadius = UDim.new(1, 0)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size, lbl.Position, lbl.BackgroundTransparency, lbl.Text, lbl.TextColor3, lbl.Font, lbl.TextSize, lbl.TextXAlignment, lbl.ZIndex, lbl.Parent = UDim2.new(1, -48, 1, 0), UDim2.new(0, 20, 0, 0), 1, title, Color3.fromRGB(242, 224, 255), Enum.Font.GothamBold, 11, Enum.TextXAlignment.Left, 12, header
+
+	local chev = Instance.new("TextLabel")
+	chev.Size, chev.Position, chev.BackgroundTransparency, chev.Text, chev.TextColor3, chev.Font, chev.TextSize, chev.ZIndex, chev.Parent = UDim2.new(0, 24, 1, 0), UDim2.new(1, -30, 0, 0), 1, open and "v" or ">", Color3.fromRGB(210, 140, 255), Enum.Font.GothamBold, 12, 12, header
+
+	local body = Instance.new("Frame")
+	body.Size = UDim2.new(1, 0, 0, 0)
+	body.BackgroundTransparency = 1
+	body.ClipsDescendants = true
+	body.AutomaticSize = Enum.AutomaticSize.Y
+	body.LayoutOrder = order + 0.5
+	body.Visible = open
+	body.ZIndex = 9
+	body.Parent = parent
+
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 7)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = body
+
+	local function setOpen(state)
+		open = state
+		chev.Text = open and "v" or ">"
+		TweenService:Create(chev, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Rotation = open and 0 or -90 }):Play()
+		TweenService:Create(hStroke, TweenInfo.new(0.18), { Transparency = open and 0.35 or 0.7 }):Play()
+		if open then
+			body.Visible = true
+			body.Position = UDim2.new(0, 0, 0, -6)
+			TweenService:Create(body, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = UDim2.new(0, 0, 0, 0) }):Play()
+		else
+			body.Visible = false
+		end
+	end
+
+	header.MouseButton1Click:Connect(function() setOpen(not open) end)
+	AttachButtonAnim(header, { hoverScale = 1.015, pressScale = 0.985, strokeIdle = 0.45 })
+	table.insert(UI.sectionDropdowns, { header = header, body = body, setOpen = setOpen })
+	return body, setOpen
+end
+
+UI.topBar = Instance.new("Frame")
+UI.topBar.Size, UI.topBar.BackgroundTransparency, UI.topBar.Active, UI.topBar.ZIndex, UI.topBar.Parent = UDim2.new(1, 0, 0, 30), 1, true, 7, UI.innerClip
+UI.minBtn = Instance.new("TextButton")
+UI.minBtn.Size, UI.minBtn.Position, UI.minBtn.BackgroundTransparency, UI.minBtn.Text, UI.minBtn.TextColor3, UI.minBtn.Font, UI.minBtn.TextSize, UI.minBtn.ZIndex, UI.minBtn.Parent = UDim2.new(0, 28, 0, 24), UDim2.new(1, -56, 0, 3), 1, "-", Color3.new(1, 1, 1), Enum.Font.GothamBold, 18, 8, UI.topBar
+AttachButtonAnim(UI.minBtn)
+UI.closeBtn = Instance.new("TextButton")
+UI.closeBtn.Size, UI.closeBtn.Position, UI.closeBtn.BackgroundTransparency, UI.closeBtn.Text, UI.closeBtn.TextColor3, UI.closeBtn.Font, UI.closeBtn.TextSize, UI.closeBtn.ZIndex, UI.closeBtn.Parent = UDim2.new(0, 28, 0, 24), UDim2.new(1, -28, 0, 3), 1, "X", Color3.new(1, 1, 1), Enum.Font.GothamBold, 14, 8, UI.topBar
+AttachButtonAnim(UI.closeBtn)
+
+do
+	local dragging, dragStart, startPos
+	UI.topBar.InputBegan:Connect(function(i)
+		if isPointerInput(i) then dragging, dragStart, startPos = true, i.Position, UI.main.Position end
+	end)
+	UserInputService.InputChanged:Connect(function(i)
+		if dragging and isMoveInput(i) then
+			local d = i.Position - dragStart
+			UI.main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(i)
+		if isPointerInput(i) then dragging = false end
+	end)
+end
+
+UI.contentArea = Instance.new("Frame")
+UI.contentArea.Size, UI.contentArea.Position, UI.contentArea.BackgroundTransparency, UI.contentArea.ZIndex, UI.contentArea.Parent = UDim2.new(1, -82, 1, -42), UDim2.new(0, 74, 0, 34), 1, 6, UI.innerClip
+
+UI.tabs = {
+	{ name = "Main",    order = 1, icon = UI.DECAL_IDS.mainTabIcon },
+	{ name = "Feature", order = 2, icon = "rbxassetid://86844667430097" },
+	{ name = "Visual",  order = 3, icon = "rbxassetid://93295911656181" },
+	{ name = "Targets", order = 4, icon = UI.DECAL_IDS.targetsTabIcon },
+	{ name = "Stealth", order = 5, icon = "rbxassetid://86844667430097" },
+	{ name = "Credits", order = 6, icon = UI.DECAL_IDS.creditsTabIcon },
+}
+UI.tabButtons, UI.tabIcons, UI.tabFrames, UI.activeTab = {}, {}, {}, nil
+for _, t in ipairs(UI.tabs) do
+	local btn = Instance.new("ImageButton")
+	btn.Name, btn.Size, btn.BackgroundColor3, btn.BackgroundTransparency, btn.BorderSizePixel, btn.LayoutOrder, btn.ZIndex, btn.Parent = t.name .. "Tab", UDim2.new(0, 42, 0, 42), Color3.fromRGB(28, 14, 42), 1, 0, t.order, 7, UI.sideTabs
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 9)
+	local icon = Instance.new("ImageLabel")
+	icon.Size, icon.Position, icon.BackgroundTransparency, icon.Image, icon.ZIndex, icon.Parent = UDim2.new(0, 28, 0, 28), UDim2.new(0.5, -14, 0.5, -14), 1, t.icon, 8, btn
+	UI.tabButtons[t.name], UI.tabIcons[t.name] = btn, icon
+	AttachButtonAnim(btn, { hoverScale = 1.09, pressScale = 0.92, strokeIdle = 0.85 })
+	local page = Instance.new("Frame")
+	page.Name, page.Size, page.BackgroundTransparency, page.Visible, page.ZIndex, page.Parent = t.name .. "Page", UDim2.fromScale(1, 1), 1, false, 7, UI.contentArea
+	UI.tabFrames[t.name] = page
+end
+
+UI.state = {
+	aimlock = false, wallCheck = false, autoShoot = false, unaimBelow = true, autoUnaimSelf = true,
+	aim360 = false, teamCheck = false, hitboxEnabled = false, gunSwap = false, stickyAim = false,
+	showRing = false, targetHighlight = false, targetTracer = false, tracerTags = false,
+	targetSkeleton = false, freezeGlow = true, hitExplosion = true, playerEffect = false,
+	hitMarker = false, macroMobile = false, silentAim = false,
+	humanizedAim = true, smoothJitter = true, legitSpread = true, safeAutoShoot = true,
+	legitSwapCadence = true, camShakeMask = true, noSnapBack = true, panicKeyOff = true,
+	hideRingInGui = true, softHitSound = true,
+	aimSpeed = 100, hitboxSize = 6, autoShootDist = 240, gunSwapDist = 240, swapInterval = 0.1, fovSize = 140, maxDistance = 0,
+	selectedSwapTools = {},
+	shuffleInterval = 0.5, shuffleCount = 2, predict = 0.12, hitVolume = 7,
+	autoShootDelay = 0.12, shootAfterAcquire = 0.08,
+	lastRandom = 0, lastShoot = 0, lastSwap = 0, swapSlotIndex = 1, hitUntil = 0, acquiredAt = 0,
+	hpAutoPaused = false, aimBeforeHpPause = false, shootBeforeHpPause = false, swapBeforeHpPause = false,
+}
+
+UI.toggleRefreshers = {}
+local function SetupToggle(btn, key)
+	if not btn or not btn:IsA("TextButton") then return end
+	local function refresh()
+		if not btn or not btn.Parent then return end
+		btn.Text = UI.state[key] and "ON" or "OFF"
+		TweenService:Create(btn, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			BackgroundColor3 = UI.state[key] and Color3.fromRGB(145, 50, 235) or Color3.fromRGB(45, 45, 45),
+		}):Play()
+	end
+	AttachButtonAnim(btn, { hoverScale = 1.06, pressScale = 0.93 })
+	UI.toggleRefreshers[key] = refresh
+	refresh()
+	btn.MouseButton1Click:Connect(function()
+		UI.state[key] = not UI.state[key]
+		if key == "aimlock" then UI.state.hpAutoPaused = false end
+		refresh()
+	end)
+end
+
+-- Build Credits & Config Card before wiring
+UI.creditsPage = Instance.new("ScrollingFrame")
+UI.creditsPage.Size, UI.creditsPage.BackgroundTransparency, UI.creditsPage.BorderSizePixel, UI.creditsPage.ScrollBarThickness, UI.creditsPage.CanvasSize, UI.creditsPage.AutomaticCanvasSize, UI.creditsPage.Parent = UDim2.fromScale(1, 1), 1, 0, 3, UDim2.new(), Enum.AutomaticSize.Y, UI.tabFrames.Credits
+UI.cfgSectionBody = MakeSectionDropdown(UI.creditsPage, "CONFIG SAVER / LOADER", 1, true)
+UI.configCard = Instance.new("Frame")
+UI.configCard.Size, UI.configCard.BackgroundColor3, UI.configCard.BackgroundTransparency, UI.configCard.LayoutOrder, UI.configCard.ZIndex, UI.configCard.Parent = UDim2.new(1, 0, 0, 96), Color3.fromRGB(22, 12, 34), 0.22, 1, 14, UI.cfgSectionBody
+Instance.new("UICorner", UI.configCard).CornerRadius = UDim.new(0, 7)
+
+-- Example safe toggle registration (no stale UI.finisherToggle)
+local mainPage = Instance.new("ScrollingFrame")
+mainPage.Size, mainPage.BackgroundTransparency, mainPage.BorderSizePixel, mainPage.AutomaticCanvasSize, mainPage.Parent = UDim2.fromScale(1, 1), 1, 0, Enum.AutomaticSize.Y, UI.tabFrames.Main
+local aimSec = MakeSectionDropdown(mainPage, "COMBAT & AIMLOCK", 1, true)
+local function makeRow(labelText, order)
+	local b = Instance.new("TextButton")
+	b.Size, b.LayoutOrder, b.Text, b.Font, b.TextSize, b.TextColor3, b.BorderSizePixel, b.Parent = UDim2.new(1, 0, 0, 30), order, labelText .. ": OFF", Enum.Font.GothamBold, 11, Color3.new(1, 1, 1), 0, aimSec
+	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
+	return b
+end
+
+local togglePairs = {
+	{ makeRow("AIMLOCK", 1), "aimlock" },
+	{ makeRow("SILENT AIM (LIST)", 2), "silentAim" },
+	{ makeRow("AUTO SHOOT", 3), "autoShoot" },
+	{ makeRow("AUTO SWAP", 4), "gunSwap" },
+	{ makeRow("HIT EXPLOSION", 5), "hitExplosion" },
+}
+for _, pair in ipairs(togglePairs) do
+	SetupToggle(pair[1], pair[2])
+end
+
+UI.tabFrames.Main.Visible = true
+UI.activeTab = "Main"
