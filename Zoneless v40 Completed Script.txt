@@ -1,0 +1,659 @@
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local Debris = game:GetService("Debris")
+local HttpService = game:GetService("HttpService")
+
+local player = Players.LocalPlayer
+if not player then return end
+
+local function isPointerInput(i)
+	if not i or not i.UserInputType then return false end
+	local ok, n = pcall(function() return i.UserInputType.Name end)
+	return ok and (n == "MouseButton1" or n == "Touch")
+end
+
+local function isMoveInput(i)
+	if not i or not i.UserInputType then return false end
+	local ok, n = pcall(function() return i.UserInputType.Name end)
+	return ok and (n == "MouseMovement" or n == "Touch")
+end
+
+local UI = {
+	playerGui = player:WaitForChild("PlayerGui"),
+	Camera = Workspace.CurrentCamera or Workspace:WaitForChild("Camera"),
+	state = {
+		aimlock = false,
+		silentAim = false,
+		autoShoot = false,
+		wallCheck = false,
+		teamCheck = false,
+		gunSwap = false,
+		hitboxEnabled = false,
+		hitExplosion = true,
+		showRing = false,
+		fovSize = 140,
+		swapSlotIndex = 1,
+		humanizedAim = true,
+		smoothJitter = true,
+		softSilentOffset = true,
+		safeShootPacing = true,
+		humanSwapTiming = true,
+		recoilCamMask = true,
+		noSnapBack = true,
+		autoPanicLowHp = true,
+		hideFovWhenOpen = true,
+		capHitVolume = true,
+	},
+	targetList = {},
+	toggleRefreshers = {},
+	tabButtons = {},
+	tabIcons = {},
+	tabFrames = {},
+	sectionDropdowns = {},
+	memoryConfigs = {},
+	selectedConfigName = nil,
+	activeTab = nil,
+	isMinimized = false,
+	isTransitioning = false,
+	CONFIG_DIR = "ZonelessConfigs",
+}
+
+Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+	if Workspace.CurrentCamera then UI.Camera = Workspace.CurrentCamera end
+end)
+
+UI.DECAL_IDS = {
+	logoBox = "rbxassetid://113481446519897",
+	podTopLeft = "rbxassetid://120131022254906",
+	podBottomRight = "rbxassetid://138302192141495",
+	mainFrame = "rbxassetid://125141205125053",
+	mainTabIcon = "rbxassetid://108702919612389",
+	targetsTabIcon = "rbxassetid://106924170268331",
+	creditsTabIcon = "rbxassetid://108683351150204",
+}
+
+-- Backdrop & Root GUI
+UI.backdropGui = Instance.new("ScreenGui")
+UI.backdropGui.Name = "ZonelessBackdrop"
+UI.backdropGui.ResetOnSpawn = false
+UI.backdropGui.IgnoreGuiInset = true
+UI.backdropGui.DisplayOrder = 9999
+UI.backdropGui.Parent = UI.playerGui
+
+UI.backdropDim = Instance.new("Frame")
+UI.backdropDim.Size = UDim2.fromScale(1, 1)
+UI.backdropDim.BackgroundColor3 = Color3.new(0, 0, 0)
+UI.backdropDim.BackgroundTransparency = 0.45
+UI.backdropDim.BorderSizePixel = 0
+UI.backdropDim.Parent = UI.backdropGui
+
+UI.screenGui = Instance.new("ScreenGui")
+UI.screenGui.Name = "Zoneless"
+UI.screenGui.ResetOnSpawn = false
+UI.screenGui.IgnoreGuiInset = true
+UI.screenGui.DisplayOrder = 10000
+UI.screenGui.Parent = UI.playerGui
+
+UI.uiRoot = Instance.new("Frame")
+UI.uiRoot.Size = UDim2.fromScale(1, 1)
+UI.uiRoot.BackgroundTransparency = 1
+UI.uiRoot.Parent = UI.screenGui
+
+local function makeFloatingPod(name, imageId, size, pos)
+	local pod = Instance.new("ImageLabel")
+	pod.Name = name
+	pod.Size = size
+	pod.Position = pos
+	pod.BackgroundTransparency = 1
+	pod.BorderSizePixel = 0
+	pod.Image = imageId or ""
+	pod.ScaleType = Enum.ScaleType.Fit
+	pod.ZIndex = 1
+	pod.Parent = UI.uiRoot
+	return pod
+end
+
+UI.podTopLeft = makeFloatingPod("podTopLeft", UI.DECAL_IDS.podTopLeft, UDim2.fromOffset(285, 205), UDim2.new(0.5, -565, 0.5, -275))
+UI.podBottomRight = makeFloatingPod("podBottomRight", UI.DECAL_IDS.podBottomRight, UDim2.fromOffset(295, 210), UDim2.new(0.5, 265, 0.5, 78))
+
+-- Main Window
+UI.main = Instance.new("Frame")
+UI.main.Name = "Main"
+UI.main.Size = UDim2.new(0, 460, 0, 356)
+UI.main.Position = UDim2.new(0.5, -230, 0.5, -178)
+UI.main.BackgroundColor3 = Color3.fromRGB(14, 9, 22)
+UI.main.BackgroundTransparency = 0.08
+UI.main.BorderSizePixel = 0
+UI.main.Active = true
+UI.main.ClipsDescendants = true
+UI.main.ZIndex = 3
+UI.main.Parent = UI.uiRoot
+Instance.new("UICorner", UI.main).CornerRadius = UDim.new(0, 13)
+
+UI.mainStroke = Instance.new("UIStroke")
+UI.mainStroke.Color = Color3.fromRGB(210, 65, 255)
+UI.mainStroke.Thickness = 2
+UI.mainStroke.Transparency = 0.2
+UI.mainStroke.Parent = UI.main
+
+-- Top Bar
+UI.topBar = Instance.new("Frame")
+UI.topBar.Size = UDim2.new(1, 0, 0, 32)
+UI.topBar.BackgroundColor3 = Color3.fromRGB(24, 13, 38)
+UI.topBar.BackgroundTransparency = 0.2
+UI.topBar.BorderSizePixel = 0
+UI.topBar.Active = true
+UI.topBar.ZIndex = 8
+UI.topBar.Parent = UI.main
+
+UI.titleLbl = Instance.new("TextLabel")
+UI.titleLbl.Size = UDim2.new(1, -90, 1, 0)
+UI.titleLbl.Position = UDim2.new(0, 14, 0, 0)
+UI.titleLbl.BackgroundTransparency = 1
+UI.titleLbl.Text = "ZONELESS v40"
+UI.titleLbl.TextColor3 = Color3.fromRGB(242, 224, 255)
+UI.titleLbl.Font = Enum.Font.GothamBold
+UI.titleLbl.TextSize = 12
+UI.titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+UI.titleLbl.ZIndex = 9
+UI.titleLbl.Parent = UI.topBar
+
+UI.minBtn = Instance.new("TextButton")
+UI.minBtn.Size = UDim2.new(0, 28, 0, 24)
+UI.minBtn.Position = UDim2.new(1, -60, 0, 4)
+UI.minBtn.BackgroundColor3 = Color3.fromRGB(45, 28, 66)
+UI.minBtn.Text = "-"
+UI.minBtn.TextColor3 = Color3.new(1, 1, 1)
+UI.minBtn.Font = Enum.Font.GothamBold
+UI.minBtn.TextSize = 16
+UI.minBtn.ZIndex = 9
+UI.minBtn.Parent = UI.topBar
+Instance.new("UICorner", UI.minBtn).CornerRadius = UDim.new(0, 5)
+
+UI.closeBtn = Instance.new("TextButton")
+UI.closeBtn.Size = UDim2.new(0, 28, 0, 24)
+UI.closeBtn.Position = UDim2.new(1, -30, 0, 4)
+UI.closeBtn.BackgroundColor3 = Color3.fromRGB(110, 32, 65)
+UI.closeBtn.Text = "X"
+UI.closeBtn.TextColor3 = Color3.new(1, 1, 1)
+UI.closeBtn.Font = Enum.Font.GothamBold
+UI.closeBtn.TextSize = 13
+UI.closeBtn.ZIndex = 9
+UI.closeBtn.Parent = UI.topBar
+Instance.new("UICorner", UI.closeBtn).CornerRadius = UDim.new(0, 5)
+
+do
+	local dragging, dragStart, startPos
+	UI.topBar.InputBegan:Connect(function(i)
+		if isPointerInput(i) then
+			dragging, dragStart, startPos = true, i.Position, UI.main.Position
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(i)
+		if dragging and isMoveInput(i) then
+			local d = i.Position - dragStart
+			UI.main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(i)
+		if isPointerInput(i) then dragging = false end
+	end)
+end
+
+-- Side Tabs
+UI.sideTabs = Instance.new("ScrollingFrame")
+UI.sideTabs.Size = UDim2.new(0, 64, 1, -40)
+UI.sideTabs.Position = UDim2.new(0, 6, 0, 36)
+UI.sideTabs.BackgroundTransparency = 1
+UI.sideTabs.BorderSizePixel = 0
+UI.sideTabs.ScrollBarThickness = 2
+UI.sideTabs.AutomaticCanvasSize = Enum.AutomaticSize.Y
+UI.sideTabs.CanvasSize = UDim2.new()
+UI.sideTabs.ZIndex = 6
+UI.sideTabs.Parent = UI.main
+
+local tabLayout = Instance.new("UIListLayout")
+tabLayout.Padding = UDim.new(0, 8)
+tabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+tabLayout.Parent = UI.sideTabs
+
+UI.tabIndicator = Instance.new("Frame")
+UI.tabIndicator.Size = UDim2.new(0, 3, 0, 28)
+UI.tabIndicator.Position = UDim2.new(0, 2, 0, 8)
+UI.tabIndicator.BackgroundColor3 = Color3.fromRGB(225, 110, 255)
+UI.tabIndicator.BorderSizePixel = 0
+UI.tabIndicator.ZIndex = 12
+UI.tabIndicator.Parent = UI.sideTabs
+Instance.new("UICorner", UI.tabIndicator).CornerRadius = UDim.new(1, 0)
+
+-- Content Area
+UI.contentArea = Instance.new("Frame")
+UI.contentArea.Size = UDim2.new(1, -82, 1, -44)
+UI.contentArea.Position = UDim2.new(0, 76, 0, 38)
+UI.contentArea.BackgroundTransparency = 1
+UI.contentArea.ZIndex = 6
+UI.contentArea.Parent = UI.main
+
+local tabs = {
+	{ name = "Main",    order = 1, icon = UI.DECAL_IDS.mainTabIcon },
+	{ name = "Feature", order = 2, icon = "rbxassetid://86844667430097" },
+	{ name = "Visual",  order = 3, icon = "rbxassetid://93295911656181" },
+	{ name = "Targets", order = 4, icon = UI.DECAL_IDS.targetsTabIcon },
+	{ name = "Stealth", order = 5, icon = "rbxassetid://86844667430097" },
+	{ name = "Credits", order = 6, icon = UI.DECAL_IDS.creditsTabIcon },
+}
+
+for _, t in ipairs(tabs) do
+	local btn = Instance.new("ImageButton")
+	btn.Name = t.name .. "Tab"
+	btn.Size = UDim2.new(0, 44, 0, 44)
+	btn.BackgroundColor3 = Color3.fromRGB(36, 18, 56)
+	btn.BackgroundTransparency = 0.7
+	btn.BorderSizePixel = 0
+	btn.LayoutOrder = t.order
+	btn.ZIndex = 7
+	btn.Parent = UI.sideTabs
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 9)
+
+	local icon = Instance.new("ImageLabel")
+	icon.Size = UDim2.new(0, 26, 0, 26)
+	icon.Position = UDim2.new(0.5, -13, 0.5, -13)
+	icon.BackgroundTransparency = 1
+	icon.Image = t.icon
+	icon.ZIndex = 8
+	icon.Parent = btn
+
+	UI.tabButtons[t.name] = btn
+	UI.tabIcons[t.name] = icon
+
+	local page = Instance.new("Frame")
+	page.Name = t.name .. "Page"
+	page.Size = UDim2.fromScale(1, 1)
+	page.BackgroundTransparency = 1
+	page.Visible = false
+	page.ZIndex = 7
+	page.Parent = UI.contentArea
+	UI.tabFrames[t.name] = page
+end
+
+local function MakeScrollPage(parent)
+	local sf = Instance.new("ScrollingFrame")
+	sf.Size = UDim2.fromScale(1, 1)
+	sf.BackgroundTransparency = 1
+	sf.BorderSizePixel = 0
+	sf.ScrollBarThickness = 3
+	sf.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	sf.CanvasSize = UDim2.new()
+	sf.Parent = parent
+
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 7)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = sf
+
+	local pad = Instance.new("UIPadding")
+	pad.PaddingRight = UDim.new(0, 6)
+	pad.PaddingBottom = UDim.new(0, 8)
+	pad.Parent = sf
+	return sf
+end
+
+local function MakeSectionDropdown(parent, title, order, defaultOpen)
+	local open = (defaultOpen ~= false)
+	local header = Instance.new("TextButton")
+	header.Size = UDim2.new(1, 0, 0, 30)
+	header.BackgroundColor3 = Color3.fromRGB(40, 22, 64)
+	header.BorderSizePixel = 0
+	header.LayoutOrder = order
+	header.Text = "  " .. title .. (open and "  v" or "  >")
+	header.TextColor3 = Color3.fromRGB(245, 232, 255)
+	header.Font = Enum.Font.GothamBold
+	header.TextSize = 11
+	header.TextXAlignment = Enum.TextXAlignment.Left
+	header.Parent = parent
+	Instance.new("UICorner", header).CornerRadius = UDim.new(0, 7)
+
+	local body = Instance.new("Frame")
+	body.Size = UDim2.new(1, 0, 0, 0)
+	body.AutomaticSize = Enum.AutomaticSize.Y
+	body.BackgroundTransparency = 1
+	body.LayoutOrder = order + 0.5
+	body.Visible = open
+	body.Parent = parent
+
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 6)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = body
+
+	header.MouseButton1Click:Connect(function()
+		open = not open
+		body.Visible = open
+		header.Text = "  " .. title .. (open and "  v" or "  >")
+	end)
+	return body
+end
+
+local function MakeToggleRow(parent, labelText, key, order)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, 0, 0, 34)
+	row.BackgroundColor3 = Color3.fromRGB(28, 16, 44)
+	row.BorderSizePixel = 0
+	row.LayoutOrder = order
+	row.Parent = parent
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 7)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -96, 1, 0)
+	lbl.Position = UDim2.new(0, 10, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = labelText
+	lbl.TextColor3 = Color3.fromRGB(245, 240, 255)
+	lbl.Font = Enum.Font.GothamMedium
+	lbl.TextSize = 12
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Parent = row
+
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0, 74, 0, 24)
+	btn.Position = UDim2.new(1, -82, 0.5, -12)
+	btn.BorderSizePixel = 0
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 11
+	btn.TextColor3 = Color3.new(1, 1, 1)
+	btn.Parent = row
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
+
+	local function refresh()
+		if not btn or not btn.Parent then return end
+		local on = UI.state[key] == true
+		btn.Text = on and "ON" or "OFF"
+		btn.BackgroundColor3 = on and Color3.fromRGB(145, 50, 235) or Color3.fromRGB(58, 52, 68)
+	end
+
+	UI.toggleRefreshers[key] = refresh
+	refresh()
+	btn.MouseButton1Click:Connect(function()
+		UI.state[key] = not UI.state[key]
+		refresh()
+	end)
+	return btn
+end
+
+-- Tab 1: Main
+local mainScroll = MakeScrollPage(UI.tabFrames.Main)
+local mainSec = MakeSectionDropdown(mainScroll, "COMBAT & AIMLOCK", 1, true)
+MakeToggleRow(mainSec, "AIMLOCK", "aimlock", 1)
+MakeToggleRow(mainSec, "SILENT AIM (LIST)", "silentAim", 2)
+MakeToggleRow(mainSec, "AUTO SHOOT", "autoShoot", 3)
+MakeToggleRow(mainSec, "WALL CHECK", "wallCheck", 4)
+MakeToggleRow(mainSec, "TEAM CHECK", "teamCheck", 5)
+
+-- Tab 2: Feature
+local featScroll = MakeScrollPage(UI.tabFrames.Feature)
+local featSec = MakeSectionDropdown(featScroll, "SWAP & HITBOX", 1, true)
+MakeToggleRow(featSec, "AUTO SWAP (1-2-3 LOOP)", "gunSwap", 1)
+MakeToggleRow(featSec, "HITBOX EXPANDER", "hitboxEnabled", 2)
+
+-- Tab 3: Visual
+local visScroll = MakeScrollPage(UI.tabFrames.Visual)
+local visSec = MakeSectionDropdown(visScroll, "FOV & EXPLOSION", 1, true)
+MakeToggleRow(visSec, "SHOW FOV RING", "showRing", 1)
+MakeToggleRow(visSec, "DEMON EXPLOSION", "hitExplosion", 2)
+
+-- Tab 4: Targets
+local targetsPage = UI.tabFrames.Targets
+local targetInput = Instance.new("TextBox")
+targetInput.Size = UDim2.new(1, -92, 0, 30)
+targetInput.Position = UDim2.new(0, 0, 0, 0)
+targetInput.BackgroundColor3 = Color3.fromRGB(34, 22, 50)
+targetInput.PlaceholderText = "Display or @username"
+targetInput.TextColor3 = Color3.new(1, 1, 1)
+targetInput.Font = Enum.Font.GothamMedium
+targetInput.TextSize = 11
+targetInput.ClearTextOnFocus = false
+targetInput.Parent = targetsPage
+Instance.new("UICorner", targetInput).CornerRadius = UDim.new(0, 6)
+
+local addBtn = Instance.new("TextButton")
+addBtn.Size = UDim2.new(0, 84, 0, 30)
+addBtn.Position = UDim2.new(1, -84, 0, 0)
+addBtn.BackgroundColor3 = Color3.fromRGB(145, 50, 235)
+addBtn.Text = "ADD"
+addBtn.TextColor3 = Color3.new(1, 1, 1)
+addBtn.Font = Enum.Font.GothamBold
+addBtn.TextSize = 11
+addBtn.Parent = targetsPage
+Instance.new("UICorner", addBtn).CornerRadius = UDim.new(0, 6)
+
+local targetStatus = Instance.new("TextLabel")
+targetStatus.Size = UDim2.new(1, 0, 0, 24)
+targetStatus.Position = UDim2.new(0, 0, 0, 36)
+targetStatus.BackgroundTransparency = 1
+targetStatus.Text = "List empty — Silent Aim locked until added"
+targetStatus.TextColor3 = Color3.fromRGB(215, 195, 240)
+targetStatus.Font = Enum.Font.GothamMedium
+targetStatus.TextSize = 11
+targetStatus.TextXAlignment = Enum.TextXAlignment.Left
+targetStatus.Parent = targetsPage
+
+addBtn.MouseButton1Click:Connect(function()
+	local q = string.lower((targetInput.Text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+	if q == "" then return end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= player and (string.find(string.lower(plr.Name), q, 1, true) or string.find(string.lower(plr.DisplayName), q, 1, true)) then
+			UI.targetList[plr.UserId] = plr.Name
+			targetInput.Text = ""
+			targetStatus.Text = "Added " .. plr.Name .. " (" .. plr.UserId .. ")"
+			return
+		end
+	end
+	targetStatus.Text = "No matching player found"
+end)
+
+-- Tab 5: Stealth
+local stealthScroll = MakeScrollPage(UI.tabFrames.Stealth)
+local stealthSec = MakeSectionDropdown(stealthScroll, "UNDETECTABLE / LEGIT", 1, true)
+MakeToggleRow(stealthSec, "HUMANIZED AIM CURVE", "humanizedAim", 1)
+MakeToggleRow(stealthSec, "MICRO JITTER", "smoothJitter", 2)
+MakeToggleRow(stealthSec, "SOFT SILENT OFFSET", "softSilentOffset", 3)
+MakeToggleRow(stealthSec, "SAFE SHOOT PACING", "safeShootPacing", 4)
+MakeToggleRow(stealthSec, "HUMAN SWAP TIMING", "humanSwapTiming", 5)
+MakeToggleRow(stealthSec, "RECOIL / CAM MASK", "recoilCamMask", 6)
+MakeToggleRow(stealthSec, "NO SNAPBACK", "noSnapBack", 7)
+MakeToggleRow(stealthSec, "AUTO PANIC ON LOW HP", "autoPanicLowHp", 8)
+MakeToggleRow(stealthSec, "HIDE FOV WHEN MENU OPEN", "hideFovWhenOpen", 9)
+MakeToggleRow(stealthSec, "CAP HIT VOLUME", "capHitVolume", 10)
+
+-- Tab 6: Credits & Config
+local creditsScroll = MakeScrollPage(UI.tabFrames.Credits)
+local cfgSec = MakeSectionDropdown(creditsScroll, "CONFIG SAVER / LOADER", 1, true)
+
+local cfgBox = Instance.new("TextBox")
+cfgBox.Size = UDim2.new(1, 0, 0, 30)
+cfgBox.BackgroundColor3 = Color3.fromRGB(34, 22, 50)
+cfgBox.PlaceholderText = "Config name"
+cfgBox.TextColor3 = Color3.new(1, 1, 1)
+cfgBox.Font = Enum.Font.GothamMedium
+cfgBox.TextSize = 11
+cfgBox.ClearTextOnFocus = false
+cfgBox.LayoutOrder = 1
+cfgBox.Parent = cfgSec
+Instance.new("UICorner", cfgBox).CornerRadius = UDim.new(0, 6)
+
+local cfgStatus = Instance.new("TextLabel")
+cfgStatus.Size = UDim2.new(1, 0, 0, 22)
+cfgStatus.BackgroundTransparency = 1
+cfgStatus.Text = "Ready"
+cfgStatus.TextColor3 = Color3.fromRGB(210, 190, 235)
+cfgStatus.Font = Enum.Font.GothamMedium
+cfgStatus.TextSize = 11
+cfgStatus.TextXAlignment = Enum.TextXAlignment.Left
+cfgStatus.LayoutOrder = 3
+cfgStatus.Parent = cfgSec
+
+local btnRow = Instance.new("Frame")
+btnRow.Size = UDim2.new(1, 0, 0, 30)
+btnRow.BackgroundTransparency = 1
+btnRow.LayoutOrder = 2
+btnRow.Parent = cfgSec
+
+local saveBtn = Instance.new("TextButton")
+saveBtn.Size = UDim2.new(0.48, 0, 1, 0)
+saveBtn.BackgroundColor3 = Color3.fromRGB(145, 50, 235)
+saveBtn.Text = "SAVE"
+saveBtn.TextColor3 = Color3.new(1, 1, 1)
+saveBtn.Font = Enum.Font.GothamBold
+saveBtn.TextSize = 11
+saveBtn.Parent = btnRow
+Instance.new("UICorner", saveBtn).CornerRadius = UDim.new(0, 6)
+
+local loadBtn = Instance.new("TextButton")
+loadBtn.Size = UDim2.new(0.48, 0, 1, 0)
+loadBtn.Position = UDim2.new(0.52, 0, 0, 0)
+loadBtn.BackgroundColor3 = Color3.fromRGB(58, 52, 68)
+loadBtn.Text = "LOAD"
+loadBtn.TextColor3 = Color3.new(1, 1, 1)
+loadBtn.Font = Enum.Font.GothamBold
+loadBtn.TextSize = 11
+loadBtn.Parent = btnRow
+Instance.new("UICorner", loadBtn).CornerRadius = UDim.new(0, 6)
+
+saveBtn.MouseButton1Click:Connect(function()
+	local name = (cfgBox.Text or "default"):gsub("%W+", "_")
+	if name == "" then name = "default" end
+	local encoded = HttpService:JSONEncode({ state = UI.state, targets = UI.targetList })
+	UI.memoryConfigs[name] = encoded
+	if type(writefile) == "function" then
+		pcall(function()
+			if type(makefolder) == "function" then makefolder(UI.CONFIG_DIR) end
+			writefile(UI.CONFIG_DIR .. "/" .. name .. ".json", encoded)
+		end)
+	end
+	UI.selectedConfigName = name
+	cfgStatus.Text = "Saved '" .. name .. "'"
+end)
+
+loadBtn.MouseButton1Click:Connect(function()
+	local name = (cfgBox.Text ~= "" and cfgBox.Text:gsub("%W+", "_")) or UI.selectedConfigName or "default"
+	local raw = UI.memoryConfigs[name]
+	if not raw and type(isfile) == "function" and type(readfile) == "function" then
+		local path = UI.CONFIG_DIR .. "/" .. name .. ".json"
+		if pcall(isfile, path) then
+			raw = readfile(path)
+		end
+	end
+	if not raw then
+		cfgStatus.Text = "Config '" .. name .. "' not found"
+		return
+	end
+	local ok, decoded = pcall(HttpService.JSONDecode, HttpService, raw)
+	if ok and type(decoded) == "table" then
+		if type(decoded.state) == "table" then
+			for k, v in pairs(decoded.state) do
+				if UI.state[k] ~= nil then UI.state[k] = v end
+			end
+		end
+		if type(decoded.targets) == "table" then
+			UI.targetList = decoded.targets
+		end
+		for _, fn in pairs(UI.toggleRefreshers) do pcall(fn) end
+		cfgStatus.Text = "Loaded '" .. name .. "'"
+	end
+end)
+
+local credSec = MakeSectionDropdown(creditsScroll, "CREDITS", 2, true)
+local credLbl = Instance.new("TextLabel")
+credLbl.Size = UDim2.new(1, 0, 0, 56)
+credLbl.BackgroundColor3 = Color3.fromRGB(28, 16, 44)
+credLbl.Text = "ZONELESS v40\nOwner/Scripter: Triez X  •  Design: Suyog"
+credLbl.TextColor3 = Color3.fromRGB(235, 220, 255)
+credLbl.Font = Enum.Font.GothamMedium
+credLbl.TextSize = 11
+credLbl.Parent = credSec
+Instance.new("UICorner", credLbl).CornerRadius = UDim.new(0, 7)
+
+-- Demon Explosion Helper
+local function SpawnDemonExplosion(position)
+	if not UI.state.hitExplosion or not position then return end
+	local folder = Instance.new("Folder")
+	folder.Name = "DemonExplosion"
+	folder.Parent = Workspace
+	Debris:AddItem(folder, 3)
+
+	local ball = Instance.new("Part")
+	ball.Shape = Enum.PartType.Ball
+	ball.Anchored = true
+	ball.CanCollide = false
+	ball.Material = Enum.Material.Neon
+	ball.Color = Color3.fromRGB(160, 40, 255)
+	ball.Size = Vector3.one
+	ball.CFrame = CFrame.new(position)
+	ball.Parent = folder
+
+	TweenService:Create(ball, TweenInfo.new(0.45, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+		Size = Vector3.one * 7,
+		Transparency = 1,
+	}):Play()
+end
+
+-- Tab Switching
+local function switchTab(name)
+	if UI.activeTab == name then return end
+	for n, page in pairs(UI.tabFrames) do
+		page.Visible = (n == name)
+	end
+	for n, btn in pairs(UI.tabButtons) do
+		local active = (n == name)
+		btn.BackgroundTransparency = active and 0.15 or 0.75
+		if UI.tabIcons[n] then
+			UI.tabIcons[n].ImageTransparency = active and 0 or 0.45
+		end
+		if active and UI.tabButtons[n] then
+			UI.tabIndicator.Position = UDim2.new(0, 2, 0, UI.tabButtons[n].Position.Y.Offset + 8)
+		end
+	end
+	UI.activeTab = name
+end
+
+for name, btn in pairs(UI.tabButtons) do
+	btn.MouseButton1Click:Connect(function() switchTab(name) end)
+end
+
+-- Minimize & Close
+UI.minBtn.MouseButton1Click:Connect(function()
+	UI.isMinimized = not UI.isMinimized
+	UI.main.Visible = not UI.isMinimized
+	UI.backdropDim.Visible = not UI.isMinimized
+end)
+
+UI.closeBtn.MouseButton1Click:Connect(function()
+	UI.backdropGui:Destroy()
+	UI.screenGui:Destroy()
+end)
+
+-- 1-2-3 Swap Loop Guard
+local lastSwap = 0
+RunService.RenderStepped:Connect(function()
+	local now = os.clock()
+	if UI.state.gunSwap and (now - lastSwap) >= 0.25 then
+		lastSwap = now
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local backpack = player:FindFirstChildOfClass("Backpack")
+		if hum and backpack then
+			local tools = backpack:GetChildren()
+			if #tools > 0 then
+				local idx = ((UI.state.swapSlotIndex - 1) % #tools) + 1
+				UI.state.swapSlotIndex = (idx % #tools) + 1
+				pcall(function() hum:EquipTool(tools[idx]) end)
+			end
+		end
+	end
+end)
+
+switchTab("Main")
